@@ -15,5 +15,5 @@ cp $S/sce_module/libc.prx $S/sce_module/libSceFios2.prx sce_module/
 cp $S/sce_sys/about/right.sprx sce_sys/about/
 cp $S/assets/fonts/Gontserrat-Regular.ttf $S/assets/fonts/OFL.txt assets/fonts/
 make SERVER="$SERVER"
-cp IV0000-GHOST0001_00-GHOSTLIBRARY0000.pkg "$(dirname "$SRC")/Ghost-Library.pkg"
+cp IV0000-GHST00001_00-GHOSTLIBRARY0000.pkg "$(dirname "$SRC")/Ghost-Library.pkg"
 ls -la "$(dirname "$SRC")/Ghost-Library.pkg"

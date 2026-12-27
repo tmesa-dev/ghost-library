@@ -1,8 +1,8 @@
 # Ghost Library for PS4 (OpenOrbis). Build inside WSL/Linux:  make SERVER=http://<your-server>:5080
 TITLE       := Ghost Library
 VERSION     := 1.03
-TITLE_ID    := GHOST0001
-CONTENT_ID  := IV0000-GHOST0001_00-GHOSTLIBRARY0000
+TITLE_ID    := GHST00001
+CONTENT_ID  := IV0000-GHST00001_00-GHOSTLIBRARY0000
 
 # Backend the app talks to (can also be changed later in /data/ghost/settings.cfg on the console).
 SERVER      ?= http://127.0.0.1:5080
