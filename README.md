@@ -54,8 +54,8 @@ Releasing (owner only, signing key never goes in the repo):
 ```powershell
 dotnet run --project release/Ghost.Release -- keygen $env:APPDATA\GhostRelease      # ONCE. Back up update-signing.pem! Losing it means existing installs can never be updated again.
 # bump <Version> in src/Ghost.Manager/Ghost.Manager.csproj and APP_VERSION in ps4/ghost_library/Makefile, build the three files into dist\, then:
-dotnet run --project release/Ghost.Release -- manifest dist 1.3.0 "What's new" $env:APPDATA\GhostRelease\update-signing.pem
-gh release create v1.3.0 dist/update.json dist/update.sig dist/Ghost-Manager-Setup.exe dist/Ghost-Library.pkg   # never the Owner installer
+dotnet run --project release/Ghost.Release -- manifest dist 1.3.1 "What's new" $env:APPDATA\GhostRelease\update-signing.pem
+gh release create v1.3.1 dist/update.json dist/update.sig dist/Ghost-Manager-Setup.exe dist/Ghost-Library.pkg   # never the Owner installer
 # optional mirror: copy those same 5 files into <server DataDir>/updates/
 ```
 The GitHub source only works for people who can read the repository's releases, i.e. the repo (or a separate releases repo) must be **public**.
