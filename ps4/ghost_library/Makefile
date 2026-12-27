@@ -8,7 +8,7 @@ CONTENT_ID  := IV0000-GHST00001_00-GHOSTLIBRARY0000
 # Backend the app talks to (can also be changed later in /data/ghost/settings.cfg on the console).
 SERVER      ?= http://127.0.0.1:5080
 # Version compared against update.json (keep in step with the Windows apps) and the GitHub repo that hosts releases.
-APP_VERSION ?= 1.4.2
+APP_VERSION ?= 1.4.3
 UPDATE_REPO ?= tmesa-dev/ghost-library
 
 LIBS        := -lc -lkernel -lc++ -lSceVideoOut -lSceSysmodule -lSceFreeType -lSceNet -lSceHttp -lSceSsl -lScePad -lSceUserService -lSceAudioOut

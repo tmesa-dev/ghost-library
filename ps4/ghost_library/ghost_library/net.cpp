@@ -1,5 +1,6 @@
 #include "net.h"
 
+#include <new>
 #include <stdio.h>
 #include <string.h>
 
@@ -67,6 +68,8 @@ static int open(Req &r, const std::string &url, uint64_t rangeFrom, int method =
 #endif
     r.conn = sceHttpCreateConnectionWithURL(r.tpl, url.c_str(), 1);
     if (r.conn < 0) { g_lastErr = r.conn; return -1; }
+    sceHttpSetResolveTimeOut(r.conn, 8 * 1000 * 1000);   // DNS can be slow on the first try
+    sceHttpSetSendTimeOut(r.conn, 20 * 1000 * 1000);     // (redirects such as GitHub -> release-assets.githubusercontent.com are followed by libhttp by default)
     sceHttpSetConnectTimeOut(r.conn, 6 * 1000 * 1000);   // short: an unreachable server must not freeze the screen for long
     r.req = sceHttpCreateRequestWithURL(r.conn, method, url.c_str(), body ? (uint64_t)body->size() : 0);
     if (r.req < 0) { g_lastErr = r.req; return -1; }
@@ -85,6 +88,7 @@ static int open(Req &r, const std::string &url, uint64_t rangeFrom, int method =
 int get(const std::string &url, std::string &body, uint64_t maxBytes) {
     Req r;
     int status = open(r, url, 0);
+    if (status < 0) { r.~Req(); new (&r) Req(); status = open(r, url, 0); }   // one retry: the first DNS/TLS attempt often fails on a cold connection
     if (status < 0) return -1;
     body.clear();
     char buf[16 * 1024];
