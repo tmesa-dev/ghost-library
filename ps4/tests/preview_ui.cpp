@@ -8,7 +8,7 @@ namespace net { bool init() { return true; } int get(const std::string &, std::s
                 int download(const std::string &, const std::string &, uint64_t, const std::function<bool(uint64_t, uint64_t)> &) { return -1; } }
 static void dump(const char *name) {
     draw(); std::string p = std::string(g_assetBase) + "/../out_" + name + ".ppm"; FILE *o = fopen(p.c_str(), "wb"); fprintf(o, "P6\n%d %d\n255\n", W, H);
-    for (uint32_t px : scene->fb) { fputc((px >> 16) & 255, o); fputc((px >> 8) & 255, o); fputc(px & 255, o); } fclose(o);
+    for (uint32_t px : g_back) { fputc((px >> 16) & 255, o); fputc((px >> 8) & 255, o); fputc(px & 255, o); } fclose(o);
 }
 static Mod mk(long id, const char *n, const char *t, const char *pub, long dl, double rt, long long sz, const char *desc) {
     Mod m; m.id = id; m.name = n; m.type = t; m.publisher = pub; m.version = "1.2"; m.downloads = dl; m.rating = rt; m.ratingCount = 7; m.size = sz; m.region = "US"; m.gameVersion = "1.27"; m.cusa = {"CUSA00419"}; m.desc = desc; m.category = "vehicles"; return m;

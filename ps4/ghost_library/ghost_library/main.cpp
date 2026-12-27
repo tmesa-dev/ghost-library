@@ -69,16 +69,18 @@ static void logLine(const std::string &s) {
 
 // ---------- drawing helpers ----------
 static std::string clean(const std::string &s) { std::string o = s; for (char &c : o) if ((unsigned char)c < 0x20) c = ' '; return o; }
+static std::vector<uint32_t> g_back((size_t)1920 * 1080);   // everything is drawn here, in normal RAM; one copy to the screen per frame (reading video memory is very slow)
+static uint32_t *fbp() { return g_back.data(); }
 static void rect(int x, int y, int w, int h, Color c) {
     x += g_ox;
     if (x < 0) { w += x; x = 0; } if (y < 0) { h += y; y = 0; }
     if (x + w > W) w = W - x; if (y + h > H) h = H - y;
     if (w <= 0 || h <= 0) return;
     if (g_mir) x = W - x - w;
-    scene->DrawRectangle(x, y, w, h, c);
+    uint32_t px = 0x80000000u | ((uint32_t)c.r << 16) | ((uint32_t)c.g << 8) | c.b; uint32_t *fb = fbp();
+    for (int j = y; j < y + h; j++) { uint32_t *q = fb + (long)j * W + x; for (int i = 0; i < w; i++) q[i] = px; }
 }
 static void frame(int x, int y, int w, int h, int t, Color c) { rect(x, y, w, t, c); rect(x, y + h - t, w, t, c); rect(x, y, t, h, c); rect(x + w - t, y, t, h, c); }
-static uint32_t *fbp() { return (uint32_t *)scene->frameBuffers[scene->activeFrameBufferIdx]; }
 static void rectA(int x, int y, int w, int h, Color c, int a) {   // alpha blended
     x += g_ox;
     if (x < 0) { w += x; x = 0; } if (y < 0) { h += y; y = 0; }
@@ -159,7 +161,7 @@ static void text(const Font &f, int x, int base, const std::string &s, Color c) 
     std::u32string v = visual(s);
     x += g_ox; int x0 = g_mir ? W - x - twv(f, v) : x;
     long pen = (long)x0 << 6;
-    uint32_t *fbuf = (uint32_t *)scene->frameBuffers[scene->activeFrameBufferIdx];
+    uint32_t *fbuf = fbp();
     for (char32_t ch : v) {
         FT_Face fc = faceFor(f, ch); if (!fc) continue;
         if (FT_Load_Char(fc, (FT_ULong)ch, FT_LOAD_RENDER | FT_LOAD_NO_HINTING) != 0) continue;
@@ -348,9 +350,8 @@ static void drawList() {
         for (auto &l : wrap(fS, c.message, pw - 50)) { text(fS, px + 26, y, l, compatColor(c.level)); y += 34; }
         y += 10; int n = 0; for (auto &l : wrap(fS, m.desc, pw - 50)) { if (n++ >= 6 || y > 940) break; text(fS, px + 26, y, l, TXT); y += 32; }
     }
-    footer(g_focus == 1 ? L("Up/Down: choose    X: open    Left / Circle: back to the list    R3: language", "فوق/تحت: اختيار    X: فتح    يسار / دائرة: رجوع للمودات    R3: English")
-                        : L("Up/Down: select    X: open    Right: menu    L1/R1: category    Square: type    Triangle: sort    L3: favorite    R2: refresh    OPTIONS: setup",
-                            "فوق/تحت: اختيار    X: فتح    يمين: القائمة    L1/R1: القسم    مربع: النوع    مثلث: الترتيب    L3: مفضلة    R2: تحديث    OPTIONS: الإعدادات"));
+    footer(g_focus == 1 ? L("Up/Down: choose    X: select    Circle: close the menu", "فوق/تحت: اختيار    X: تحديد    دائرة: إغلاق القائمة")
+                        : L("Up/Down: choose    X: open    Triangle: menu    Square: favorite", "فوق/تحت: اختيار    X: فتح    مثلث: القائمة    مربع: مفضلة"));
 }
 
 static void drawDetail() {
@@ -371,7 +372,7 @@ static void drawDetail() {
     const gl::J &files = g_detail["manifest"]["Files"];
     for (size_t i = 0; i < files.size() && y < 930; i++) { text(fS, 100, y, "-> " + files.at(i)["Target"].str(), MUTED); y += 30; }
     if (!g_detail["manifest"]["DlcName"].isNull() && y < 960) text(fS, 100, y, g_mir ? "+ يضيف إدخال DLC باسم '" + g_detail["manifest"]["DlcName"].str() + "' إلى dlclist.xml (ولا يغيّر شي ثاني)" : "+ adds DLC entry '" + g_detail["manifest"]["DlcName"].str() + "' to dlclist.xml (nothing else is changed)", WARN);
-    footer(c.level == gl::CompatBlock ? L("Circle: back    Square: install anyway (not recommended)    L3: favorite", "دائرة: رجوع    مربع: ثبّت رغم التحذير (غير مفضّل)    L3: مفضلة") : L("X: download and install    Circle: back    L3: favorite", "X: تحميل وتثبيت    دائرة: رجوع    L3: مفضلة"));
+    footer(c.level == gl::CompatBlock ? L("Circle: back    Triangle: install anyway (not recommended)    Square: favorite", "دائرة: رجوع    مثلث: ثبّت رغم التحذير (غير مفضّل)    مربع: مفضلة") : L("X: install    Circle: back    Square: favorite", "X: تثبيت    دائرة: رجوع    مربع: مفضلة"));
 }
 
 static void drawSetup() {
@@ -395,8 +396,7 @@ static void drawSetup() {
         } else text(fM, 424, y + 62, fit(fM, vals[i], 1060), TXT);
     }
     int y = 290 + 6 * 86; rect(400, y, 1120, 60, g_setupRow == 6 ? ACCENT : FIELD); text(fM, 424, y + 41, L("Save", "حفظ"), TXT);
-    footer(L("Up/Down: field    Left/Right: change    X: next CUSA digit / save    L1/R1: major version    Circle: cancel (if already set up)",
-             "فوق/تحت: الحقل    يمين/يسار: تغيير    X: رقم CUSA التالي / حفظ    L1/R1: رقم الإصدار    دائرة: إلغاء (لو سبق وجهّزت)"));
+    footer(L("Up/Down: choose    Left/Right: change    X: next / save    Circle: back", "فوق/تحت: اختيار    يمين/يسار: تغيير    X: التالي / حفظ    دائرة: رجوع"));
 }
 
 static void drawBusy() {
@@ -438,7 +438,7 @@ static void drawDialog() {
 }
 
 static void draw() {
-    g_ox = 0; if (g_bg.size() == (size_t)W * H) memcpy(fbp(), g_bg.data(), g_bg.size() * 4); else scene->FrameBufferFill(BG);
+    g_ox = 0; if (g_bg.size() == (size_t)W * H) memcpy(fbp(), g_bg.data(), g_bg.size() * 4); else { uint32_t bg = 0x80000000u | ((uint32_t)BG.r << 16) | ((uint32_t)BG.g << 8) | BG.b; std::fill(g_back.begin(), g_back.end(), bg); }
     switch (g_screen) {
         case S_LIST: drawList(); break;
         case S_DETAIL: drawDetail(); break;
@@ -448,7 +448,7 @@ static void draw() {
         case S_DIALOG: switch (g_prevScreen) { case S_LIST: drawList(); break; case S_DETAIL: drawDetail(); break; case S_SETUP: drawSetup(); break; default: break; } drawDialog(); break;
     }
 }
-static void present() { draw(); scene->SubmitFlip(frameID); scene->FrameWait(frameID); scene->FrameBufferSwap(); frameID++; }
+static void present() { draw(); memcpy(scene->frameBuffers[scene->activeFrameBufferIdx], g_back.data(), g_back.size() * 4); scene->SubmitFlip(frameID); scene->FrameWait(frameID); scene->FrameBufferSwap(); frameID++; }
 
 // ---------- sound (synthesised in code) ----------
 enum Sfx { SFX_TICK, SFX_OK, SFX_BACK, SFX_ERR, SFX_DONE, SFX_WARN };
@@ -667,18 +667,14 @@ static void inputSetup(uint32_t b) {
         if (dir) { char &ch = cu[4 + g_cusaPos]; ch = (char)('0' + ((ch - '0') + dir + 10) % 10); }
         if (b & ORBIS_PAD_BUTTON_CROSS) g_cusaPos = (g_cusaPos + 1) % 5;
     }
-    if (g_setupRow == 2) {
-        int maj = atoi(g.gameVersion.c_str()), min = g.gameVersion.find('.') == std::string::npos ? 0 : atoi(g.gameVersion.c_str() + g.gameVersion.find('.') + 1);
-        if (dir) min = (min + dir + 100) % 100;
-        if (b & ORBIS_PAD_BUTTON_R1) maj = std::min(9, maj + 1);
-        if (b & ORBIS_PAD_BUTTON_L1) maj = std::max(1, maj - 1);
-        char t[16]; snprintf(t, sizeof t, "%d.%02d", maj, min); g.gameVersion = t;
+    if (g_setupRow == 2 && dir) {   // 1.00 .. 1.99 in steps of 0.01 (hold the D-pad to run through them)
+        int v = atoi(g.gameVersion.c_str()) * 100 + (g.gameVersion.find('.') == std::string::npos ? 0 : atoi(g.gameVersion.c_str() + g.gameVersion.find('.') + 1));
+        v += dir; if (v < 100) v = 199; if (v > 199) v = 100; char t[16]; snprintf(t, sizeof t, "%d.%02d", v / 100, v % 100); g.gameVersion = t;
     }
     if (g_setupRow == 3 && dir && !g_serverPolicy.roots.empty()) g_folderIdx = (g_folderIdx + (int)g_serverPolicy.roots.size() + dir) % (int)g_serverPolicy.roots.size();
     if (g_setupRow == 4 && dir) cycleUpdateSource(dir);
     if (g_setupRow == 5 && (dir || (b & ORBIS_PAD_BUTTON_CROSS))) setLang(g_mir ? "en" : "ar");
     if ((b & ORBIS_PAD_BUTTON_CROSS) && g_setupRow == 6) saveSetup();
-    if (b & ORBIS_PAD_BUTTON_OPTIONS) saveSetup();
     if ((b & ORBIS_PAD_BUTTON_CIRCLE) && g.done) { g_screen = S_LIST; }
 }
 
@@ -686,41 +682,35 @@ static void sbActivate(const SbItem &e) {
     if (e.kind == 0) { g_catIdx = e.idx; g_sel = g_top = 0; g_focus = 0; refresh(); }
     else if (e.kind == 1) { g_typeIdx = (g_typeIdx + 1) % 5; g_sel = g_top = 0; refresh(); }
     else if (e.kind == 2) { g_sortIdx = (g_sortIdx + 1) % 5; g_sel = g_top = 0; refresh(); }
-    else if (e.kind == 3) g_screen = S_SETUP;
+    else if (e.kind == 3) { g_screen = S_SETUP; g_focus = 0; }
     else setLang(g_mir ? "en" : "ar");
 }
 
 static void inputList(uint32_t b) {
     int n = (int)g_mods.size();
-    if (b & ORBIS_PAD_BUTTON_R3) setLang(g_mir ? "en" : "ar");
-    if (g_focus == 1) {
+    if (g_focus == 1) {   // menu: Up/Down choose, X select, Circle / Triangle close
         std::vector<SbItem> it = sbItems(); int m = (int)it.size();
         if (b & ORBIS_PAD_BUTTON_DOWN) g_sbSel = (g_sbSel + 1) % m;
         if (b & ORBIS_PAD_BUTTON_UP) g_sbSel = (g_sbSel + m - 1) % m;
-        if (b & (ORBIS_PAD_BUTTON_LEFT | ORBIS_PAD_BUTTON_CIRCLE)) g_focus = 0;
+        if (b & (ORBIS_PAD_BUTTON_CIRCLE | ORBIS_PAD_BUTTON_TRIANGLE | ORBIS_PAD_BUTTON_LEFT)) g_focus = 0;
         if ((b & ORBIS_PAD_BUTTON_CROSS) && g_sbSel < m) sbActivate(it[g_sbSel]);
-        if (b & ORBIS_PAD_BUTTON_OPTIONS) g_screen = S_SETUP;
         return;
     }
-    if (b & ORBIS_PAD_BUTTON_RIGHT) { g_focus = 1; g_sbSel = g_catIdx; }   // the menu is on the right of the screen
+    // list: Up/Down choose, X open, Triangle menu, Square favorite   (that is all)
+    if (b & (ORBIS_PAD_BUTTON_TRIANGLE | ORBIS_PAD_BUTTON_RIGHT | ORBIS_PAD_BUTTON_OPTIONS)) { g_focus = 1; g_sbSel = g_catIdx; }
     if ((b & ORBIS_PAD_BUTTON_DOWN) && g_sel + 1 < n) g_sel++;
     if ((b & ORBIS_PAD_BUTTON_UP) && g_sel > 0) g_sel--;
     if (g_sel < g_top) g_top = g_sel; if (g_sel >= g_top + 9) g_top = g_sel - 8;
-    if (b & (ORBIS_PAD_BUTTON_L1 | ORBIS_PAD_BUTTON_R1)) { g_catIdx = (g_catIdx + (int)g_cats.size() + ((b & ORBIS_PAD_BUTTON_R1) ? 1 : -1)) % (int)g_cats.size(); g_sel = g_top = 0; refresh(); }
-    if (b & ORBIS_PAD_BUTTON_SQUARE) { g_typeIdx = (g_typeIdx + 1) % 5; g_sel = g_top = 0; refresh(); }
-    if (b & ORBIS_PAD_BUTTON_TRIANGLE) { g_sortIdx = (g_sortIdx + 1) % 5; g_sel = g_top = 0; refresh(); }
-    if (b & ORBIS_PAD_BUTTON_R2) refresh();
-    if ((b & ORBIS_PAD_BUTTON_L3) && n) { toggleFav(g_mods[g_sel].id); if (g_cats[g_catIdx] == "favorites") loadMods(); }
+    if ((b & ORBIS_PAD_BUTTON_SQUARE) && n) { toggleFav(g_mods[g_sel].id); if (g_cats[g_catIdx] == "favorites") loadMods(); }
     if ((b & ORBIS_PAD_BUTTON_CROSS) && n) openDetail();
-    if (b & ORBIS_PAD_BUTTON_OPTIONS) g_screen = S_SETUP;
 }
 
 static void inputDetail(uint32_t b) {
     if (b & ORBIS_PAD_BUTTON_CIRCLE) g_screen = S_LIST;
-    if (b & ORBIS_PAD_BUTTON_L3) toggleFav(g_cur.id);
+    if (b & ORBIS_PAD_BUTTON_SQUARE) toggleFav(g_cur.id);
     gl::Compat c = compatOf(g_cur);
     if ((b & ORBIS_PAD_BUTTON_CROSS) && c.level != gl::CompatBlock) doInstall(false);
-    if ((b & ORBIS_PAD_BUTTON_SQUARE) && c.level == gl::CompatBlock) doInstall(true);
+    if ((b & ORBIS_PAD_BUTTON_TRIANGLE) && c.level == gl::CompatBlock) doInstall(true);
 }
 
 // ---------- forced update ----------

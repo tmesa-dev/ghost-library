@@ -65,7 +65,7 @@ static int open(Req &r, const std::string &url, uint64_t rangeFrom, int method =
 #endif
     r.conn = sceHttpCreateConnectionWithURL(r.tpl, url.c_str(), 1);
     if (r.conn < 0) return -1;
-    sceHttpSetConnectTimeOut(r.conn, 15 * 1000 * 1000);
+    sceHttpSetConnectTimeOut(r.conn, 6 * 1000 * 1000);   // short: an unreachable server must not freeze the screen for long
     r.req = sceHttpCreateRequestWithURL(r.conn, method, url.c_str(), body ? (uint64_t)body->size() : 0);
     if (r.req < 0) return -1;
     if (rangeFrom > 0) {
