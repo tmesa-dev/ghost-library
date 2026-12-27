@@ -732,7 +732,7 @@ static bool fetchUpdate(gl::UpdateInfo &u, bool &failed) {
 }
 
 static void downloadUpdate() {
-    std::string dir = std::string(DATA_DIR) + "/updates"; gl::mkdir_p(dir);
+    std::string dir = "/data/pkg"; gl::mkdir_p(dir);   // created if it does not exist
     std::string file = dir + "/" + g_upd.file, part = file + ".part", sha;
     g_updFailedStatus = false; g_updMsg.clear();
     if (!(gl::file_exists(file) && gl::sha256_file(file, sha) && sha == g_upd.sha256)) {
@@ -750,7 +750,7 @@ static void downloadUpdate() {
         rename(part.c_str(), file.c_str());
     }
     g_busyDone = g_busyTotal = 0;
-    g_updMsg = std::string(L("Downloaded and verified: ", "تم التحميل والتحقق: ")) + file + L("   Install this package with your PS4 package installer, then start Ghost Library again.", "   ثبّت هذا الملف بمثبّت الحزم في جهازك، وبعدها شغّل قوست لايبرري من جديد.");
+    g_updMsg = std::string(L("Download complete. Install the update from /data/pkg, then delete the old version.", "تم التحميل. ثبّت التحديث من مجلد /data/pkg واحذف النسخة القديمة.")) + "  (" + g_upd.file + ")";
 }
 
 // Offers the update: X downloads and verifies it, Circle ignores it (asked again at the next launch).
