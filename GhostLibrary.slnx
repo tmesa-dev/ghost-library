@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Ghost.Backend/Ghost.Backend.csproj" />
+    <Project Path="src/Ghost.Client/Ghost.Client.csproj" />
+    <Project Path="src/Ghost.Core/Ghost.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Ghost.Backend.Tests/Ghost.Backend.Tests.csproj" />
+    <Project Path="tests/Ghost.Client.Tests/Ghost.Client.Tests.csproj" />
+    <Project Path="tests/Ghost.Core.Tests/Ghost.Core.Tests.csproj" />
+  </Folder>
+</Solution>

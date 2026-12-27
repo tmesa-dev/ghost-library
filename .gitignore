@@ -1,0 +1,17 @@
+bin
+obj
+.vs
+dist
+tools
+run-data*
+*.png
+!src/Ghost.Manager/Assets/*.png
+!ps4/ghost_library/sce_sys/icon0.png
+test-install
+ps4/_dl
+ps4/Ghost-Library.pkg
+ps4/*.log
+ps4/*.err
+ps4/look.sh
+ps4/try-hello.sh
+ps4/deps.sh
