@@ -158,12 +158,12 @@ static void test_update() {
     std::string shortHash = ok; shortHash.replace(shortHash.find(sha), 64, "abc"); CHECK(!update_parse(shortHash, "pkg", u));
     std::string nonHex = ok; nonHex.replace(nonHex.find(sha), 1, "Z"); CHECK(!update_parse(nonHex, "pkg", u));
     CHECK(!update_parse("[]", "pkg", u) && !update_parse("{", "pkg", u));
-    Settings s; s.server = "http://h:5080"; CHECK(update_base_url(s, "o/r") == "http://h:5080/updates/");
+    Settings s; s.server = "http://h:5080"; s.updateSource = "server"; CHECK(update_base_url(s, "o/r") == "http://h:5080/updates/");
     s.updateSource = "github"; CHECK(update_base_url(s, "o/r") == "https://github.com/o/r/releases/latest/download/");
     s.updateSource = "custom"; s.updateUrl = "https://cdn.x/g/update.json"; CHECK(update_base_url(s, "o/r") == "https://cdn.x/g/");
     s.updateUrl = "https://cdn.x/g"; CHECK(update_base_url(s, "o/r") == "https://cdn.x/g/"); s.updateUrl = ""; CHECK(update_base_url(s, "o/r") == "http://h:5080/updates/");
     std::string d = tmpdir(); s.updateSource = "github"; s.updateUrl = "https://c/"; CHECK(settings_save(d + "/s.cfg", s)); Settings t; CHECK(settings_load(d + "/s.cfg", t) && t.updateSource == "github" && t.updateUrl == "https://c/");
-    write_file(d + "/b.cfg", "update_source=ftp\n"); Settings u2; CHECK(settings_load(d + "/b.cfg", u2) && u2.updateSource == "server");
+    write_file(d + "/b.cfg", "update_source=ftp\n"); Settings u2; CHECK(settings_load(d + "/b.cfg", u2) && u2.updateSource == "github");
 }
 
 static void test_text() {
@@ -196,6 +196,7 @@ static void test_text() {
     v = bidi_visual(U("(\xD8\xA7)"), true); CHECK(v.size() == 3 && v[0] == '(' && v[2] == ')');
     CHECK(bidi_visual(U(""), true).empty());
     CHECK(has_arabic(U("a\xD8\xB3")) && !has_arabic(U("abc")));
+    { Settings q; CHECK(q.source == "github"); q.source = "server"; q.repo = "o/r"; std::string dd = tmpdir(); CHECK(settings_save(dd + "/q.cfg", q)); Settings w; CHECK(settings_load(dd + "/q.cfg", w) && w.source == "server" && w.repo == "o/r"); write_file(dd + "/r.cfg", "source=ftp\nrepo=../x\n"); Settings z; CHECK(settings_load(dd + "/r.cfg", z) && z.source == "github" && z.repo.empty()); }
     Settings s; s.lang = "ar"; std::string d = tmpdir(); CHECK(settings_save(d + "/l.cfg", s)); Settings t; CHECK(settings_load(d + "/l.cfg", t) && t.lang == "ar");
     write_file(d + "/m.cfg", "lang=fr\n"); Settings u; CHECK(settings_load(d + "/m.cfg", u) && u.lang == "ar");
 }

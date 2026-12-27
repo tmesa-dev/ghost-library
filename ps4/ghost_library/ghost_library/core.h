@@ -93,9 +93,11 @@ Compat check_compat(const GameSetup &g, const std::string &modRegion, const std:
 struct Settings {
     GameSetup game;
     std::string server;
+    std::string source = "github";         // where mods come from: "github" (catalog.json in a release) | "server" (the Ghost server)
+    std::string repo;                      // "owner/name" of the GitHub catalog; empty = the repo baked into the build
     std::vector<long> favorites;
     std::string lang = "ar";               // "en" | "ar"
-    std::string updateSource = "server";   // "server" | "github" | "custom"
+    std::string updateSource = "github";   // "server" | "github" | "custom"
     std::string updateUrl;                 // base URL for "custom" (edit settings.cfg: update_url=...)
 };
 bool settings_load(const std::string &path, Settings &s);

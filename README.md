@@ -116,3 +116,7 @@ Without an argument the app points at `http://127.0.0.1:5080`, which is useless 
 
 ## AI help (PS4)
 When an install fails the console app can ask "AI YoungBoy". The console never holds a Gemini key: it calls `POST /ai/help` on your server, which uses `Ghost__GeminiKey` (optional; without it the endpoint answers 503). Limits: 6 requests/min per IP and `Ghost__AiDailyLimit` (default 300) per day. Not tested on a real console.
+
+## Mods straight from GitHub (no server)
+The PS4 app reads its mods from **GitHub itself** by default. The list is `catalog.json`, an asset of the release tagged `catalog` (`https://github.com/<repo>/releases/download/catalog/catalog.json`); each mod zip is an asset of the release tagged `mods` (max 2 GB each). To publish: use Ghost Manager (**Publish to GitHub (no server)**) or upload the files to those two releases yourself, with a GitHub token with write access to the repository (kept encrypted on your PC) and press Publish. GitHub decides who may publish: add people as collaborators on the repository. The console checks every zip's SHA-256 before installing, exactly as with the server. Two people publishing at the same second can overwrite each other's catalog entry (last writer wins): publish one at a time. Not shown in GitHub mode: ratings, download counts and AI YoungBoy (they need the Ghost server; set `source=server` in `/data/ghost/settings.cfg` to use the server instead). Not yet tested on a real console: GitHub download links redirect to another host, which the console's network library must follow and trust.
+

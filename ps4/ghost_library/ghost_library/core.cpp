@@ -479,6 +479,8 @@ bool settings_load(const std::string &path, Settings &s) {
         else if (k == "game_version") s.game.gameVersion = v;
         else if (k == "folder") s.game.folder = v;
         else if (k == "server") s.server = v;
+        else if (k == "source" && (v == "github" || v == "server")) s.source = v;
+        else if (k == "repo" && v.size() < 100 && v.find("..") == std::string::npos && v.find('/') != std::string::npos && v.find(' ') == std::string::npos) s.repo = v;
         else if (k == "lang" && (v == "en" || v == "ar")) s.lang = v;
         else if (k == "update_source" && (v == "server" || v == "github" || v == "custom")) s.updateSource = v;
         else if (k == "update_url") s.updateUrl = v;
@@ -489,7 +491,7 @@ bool settings_load(const std::string &path, Settings &s) {
 
 bool settings_save(const std::string &path, const Settings &s) {
     std::string o = std::string("setup_done=") + (s.game.done ? "1" : "0") + "\nregion=" + s.game.region + "\ncusa=" + s.game.cusa + "\ngame_version=" + s.game.gameVersion +
-                    "\nfolder=" + s.game.folder + "\nserver=" + s.server + "\nlang=" + s.lang + "\nupdate_source=" + s.updateSource + "\nupdate_url=" + s.updateUrl + "\nfavorites=";
+                    "\nfolder=" + s.game.folder + "\nserver=" + s.server + "\nsource=" + s.source + "\nrepo=" + s.repo + "\nlang=" + s.lang + "\nupdate_source=" + s.updateSource + "\nupdate_url=" + s.updateUrl + "\nfavorites=";
     for (size_t i = 0; i < s.favorites.size(); i++) o += (i ? "," : "") + std::to_string(s.favorites[i]);
     o += "\n";
     std::string dir = path.substr(0, path.rfind('/')); if (path.rfind('/') != std::string::npos) mkdir_p(dir);

@@ -8,7 +8,7 @@ CONTENT_ID  := IV0000-GHST00001_00-GHOSTLIBRARY0000
 # Backend the app talks to (can also be changed later in /data/ghost/settings.cfg on the console).
 SERVER      ?= http://127.0.0.1:5080
 # Version compared against update.json (keep in step with the Windows apps) and the GitHub repo that hosts releases.
-APP_VERSION ?= 1.3.8
+APP_VERSION ?= 1.4.0
 UPDATE_REPO ?= tmesa-dev/ghost-library
 
 LIBS        := -lc -lkernel -lc++ -lSceVideoOut -lSceSysmodule -lSceFreeType -lSceNet -lSceHttp -lSceSsl -lScePad -lSceUserService -lSceAudioOut
@@ -18,7 +18,7 @@ PROJDIR     := $(shell basename $(CURDIR))
 COMMONDIR   := $(TOOLCHAIN)/samples/_common
 INTDIR      := $(PROJDIR)/x64/Debug
 
-EXTRAFLAGS  := -DGRAPHICS_USES_FONT -I$(COMMONDIR) -DGHOST_DEFAULT_SERVER='"$(SERVER)"' -DGHOST_APP_VERSION='"$(APP_VERSION)"' -DGHOST_UPDATE_REPO='"$(UPDATE_REPO)"' -DMINIZ_NO_STDIO -DMINIZ_NO_TIME -DMINIZ_NO_ARCHIVE_WRITING_APIS -Wno-unused-function -include $(CURDIR)/$(PROJDIR)/shim.h
+EXTRAFLAGS  := -DGRAPHICS_USES_FONT -I$(COMMONDIR) -DGHOST_DEFAULT_SERVER='"$(SERVER)"' -DGHOST_APP_VERSION='"$(APP_VERSION)"' -DGHOST_UPDATE_REPO='"$(UPDATE_REPO)"' -DGHOST_CATALOG_REPO='"$(UPDATE_REPO)"' -DMINIZ_NO_STDIO -DMINIZ_NO_TIME -DMINIZ_NO_ARCHIVE_WRITING_APIS -Wno-unused-function -include $(CURDIR)/$(PROJDIR)/shim.h
 
 ASSETS 		:= $(wildcard assets/**/*)
 LIBMODULES  := $(wildcard sce_module/*)

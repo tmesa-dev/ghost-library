@@ -320,3 +320,55 @@ public class UpdateTests
     }
     [Fact] public void ShippedPublicKeyIsAValidKey() => Assert.True(UpdateSigning.Verify(UpdateKey.PublicPem, [1], Convert.ToBase64String(new byte[64])) == false);
 }
+
+
+public class GithubCatalogTests
+{
+    // A tiny in-memory GitHub: releases by tag, assets with ids, upload and delete.
+    sealed class FakeGithub : HttpMessageHandler
+    {
+        public readonly Dictionary<string, List<(long id, string name, byte[] data)>> Assets = new(); long next = 100; public string? LastAuth; public int Deletes;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            LastAuth = r.Headers.Authorization?.Parameter; var path = r.RequestUri!.AbsolutePath; HttpResponseMessage J(object o, int code = 200) => new((System.Net.HttpStatusCode)code) { Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(o)) };
+            if (LastAuth != "tok") return new(System.Net.HttpStatusCode.Unauthorized);
+            var m = System.Text.RegularExpressions.Regex.Match(path, @"/repos/o/r/releases/tags/(\w+)");
+            object Rel(string tag) => new { id = tag == "mods" ? 1 : 2, upload_url = $"https://uploads.github.com/repos/o/r/releases/{(tag == "mods" ? 1 : 2)}/assets{{?name,label}}", assets = Assets.GetValueOrDefault(tag, new()).Select(a => new { id = a.id, name = a.name }) };
+            if (m.Success) { return Assets.ContainsKey(m.Groups[1].Value) ? J(Rel(m.Groups[1].Value)) : new(System.Net.HttpStatusCode.NotFound); }
+            if (r.Method == HttpMethod.Post && path == "/repos/o/r/releases") { var tag = System.Text.Json.JsonDocument.Parse(await r.Content!.ReadAsStringAsync(ct)).RootElement.GetProperty("tag_name").GetString()!; Assets[tag] = new(); return J(Rel(tag), 201); }
+            var up = System.Text.RegularExpressions.Regex.Match(path, @"/repos/o/r/releases/(\d)/assets$");
+            if (r.Method == HttpMethod.Post && up.Success) { var tag = up.Groups[1].Value == "1" ? "mods" : "catalog"; var name = System.Web.HttpUtility.ParseQueryString(r.RequestUri.Query)["name"]!; Assets[tag].Add((next++, name, await r.Content!.ReadAsByteArrayAsync(ct))); return J(new { }, 201); }
+            var a = System.Text.RegularExpressions.Regex.Match(path, @"/repos/o/r/releases/assets/(\d+)$");
+            if (a.Success) { var id = long.Parse(a.Groups[1].Value); var all = Assets.Values.SelectMany(x => x).First(x => x.id == id);
+                if (r.Method == HttpMethod.Delete) { foreach (var l in Assets.Values) l.RemoveAll(x => x.id == id); Deletes++; return new(System.Net.HttpStatusCode.NoContent); }
+                return new(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(all.data) }; }
+            return new(System.Net.HttpStatusCode.NotFound);
+        }
+    }
+    static string Zip() { var p = Path.GetTempFileName(); File.WriteAllBytes(p, new byte[] { 1, 2, 3, 4, 5 }); return p; }
+    static PublishInput Input(string zip, string name = "Car Pack", string ver = "1.0") => new(zip, name, "d", "cars", "addon", "Khalid", ver, "US", "1.27", new[] { "CUSA00419" }, "n", new[] { new CatalogFile("a.rpf", "/data/orbx/gta/a.rpf") }, null, null);
+
+    [Fact] public async Task PublishesZipAndCatalog()
+    {
+        var gh = new FakeGithub(); var pub = new GithubPublisher(new HttpClient(gh), "o/r", "tok"); var zip = Zip();
+        var e = await pub.PublishAsync(Input(zip));
+        Assert.Equal(1, e.Id); Assert.StartsWith("https://github.com/o/r/releases/download/mods/car-pack-1-0-", e.Url); Assert.Equal(5, e.Size);
+        Assert.Single(gh.Assets["mods"]); var cat = CatalogJson.Parse(System.Text.Encoding.UTF8.GetString(gh.Assets["catalog"].Single().data));
+        Assert.Single(cat); Assert.Equal(e.Sha256, cat[0].Sha256); Assert.Equal("/data/orbx/gta/a.rpf", cat[0].Files[0].Target);
+    }
+    [Fact] public async Task SecondVersionReplacesSameModAndNewModGetsNewId()
+    {
+        var gh = new FakeGithub(); var pub = new GithubPublisher(new HttpClient(gh), "o/r", "tok"); var zip = Zip();
+        await pub.PublishAsync(Input(zip)); var v2 = await pub.PublishAsync(Input(zip, "car pack", "2.0")); var other = await pub.PublishAsync(Input(zip, "Maps"));
+        Assert.Equal(1, v2.Id); Assert.Equal(2, other.Id);
+        var cat = CatalogJson.Parse(System.Text.Encoding.UTF8.GetString(gh.Assets["catalog"].Single().data)); Assert.Equal(2, cat.Count); Assert.Equal("2.0", cat.Single(m => m.Id == 1).Version); Assert.Single(gh.Assets["catalog"]);
+    }
+    [Fact] public async Task WrongTokenIsAFriendlyError() { var pub = new GithubPublisher(new HttpClient(new FakeGithub()), "o/r", "bad"); var ex = await Assert.ThrowsAsync<GithubException>(() => pub.PublishAsync(Input(Zip()))); Assert.DoesNotContain("bad", ex.Message); Assert.Contains("token", ex.Message); }
+    [Fact] public async Task RejectsBadRepoAndMissingFile() { var h = new HttpClient(new FakeGithub()); await Assert.ThrowsAsync<GithubException>(() => new GithubPublisher(h, "x y", "tok").PublishAsync(Input(Zip()))); await Assert.ThrowsAsync<GithubException>(() => new GithubPublisher(h, "o/r", "tok").PublishAsync(Input("C:/nope.zip"))); }
+    [Fact] public void CatalogRoundTripsAndMatchesServerFieldNames()
+    {
+        var m = new CatalogMod(7, "ن", "d", "cars", "addon", "p", "1", "EU", "1.28", ["CUSA00001"], "ab", 9, "https://x/y.zip", "notes", [new("s", "/data/orbx/gta/s")], "Dlc1", "/data/orbx/gta/dlclist.xml", "t");
+        var json = CatalogJson.Write([m]); var back = CatalogJson.Parse(json).Single(); Assert.Equal(m.Name, back.Name); Assert.Equal("Dlc1", back.DlcName); Assert.Contains("\"game_version\"", json); Assert.Contains("\"Files\"", json); Assert.Contains("\"version_id\": 7", json);
+    }
+    [Fact] public void SlugIsSafe() { Assert.Equal("car-pack", GithubPublisher.Slug(" Car   Pack!! ")); Assert.Equal("mod", GithubPublisher.Slug("!!!")); Assert.Equal("mod", GithubPublisher.Slug("سيارات")); }
+}

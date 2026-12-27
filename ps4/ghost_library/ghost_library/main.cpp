@@ -214,7 +214,7 @@ static std::string typeName(const std::string &t) {
 // ---------- model ----------
 struct Mod {
     long id = 0, versionId = 0, downloads = 0; int ratingCount = 0; double rating = 0; long long size = 0;
-    std::string name, desc, category, type, publisher, version, region, gameVersion, sha;
+    std::string name, desc, category, type, publisher, version, region, gameVersion, sha, url, updated;
     std::vector<std::string> cusa;
 };
 static std::vector<Mod> g_mods;
@@ -288,6 +288,7 @@ static std::vector<SbItem> sbItems() {
     for (size_t i = 0; i < g_cats.size(); i++) v.push_back({catName(g_cats[i]), 0, (int)i, pal[i % 6]});
     v.push_back({std::string(L("Type: ", "النوع: ")) + typeName(kTypes[g_typeIdx]), 1, 0, ACCENT});
     v.push_back({std::string(L("Sort: ", "الترتيب: ")) + (g_mir ? kSortLabelAr[g_sortIdx] : kSortLabel[g_sortIdx]), 2, 0, GOLD});
+    v.push_back({L("Reload", "تحديث القائمة"), 5, 0, {90, 170, 255}});
     v.push_back({L("Settings", "الإعدادات"), 3, 0, MUTED});
     v.push_back({g_mir ? "English" : "العربية", 4, 0, OK});
     return v;
@@ -529,7 +530,25 @@ static void busy(const std::string &title, const std::string &stage, uint64_t do
 // ---------- server ----------
 static std::string server() { return g_set.server.empty() ? std::string(GHOST_DEFAULT_SERVER) : g_set.server; }
 
+#ifndef GHOST_CATALOG_REPO
+#define GHOST_CATALOG_REPO "tmesa-dev/ghost-library"
+#endif
+// GitHub mode: the list of mods is catalog.json, an asset of the release tagged "catalog"; the zip files are assets of the release tagged "mods".
+static bool ghMode() { return g_set.source != "server"; }
+static gl::J g_catalog; static bool g_catOk = false;
+static std::string catalogUrl() { return "https://github.com/" + (g_set.repo.empty() ? std::string(GHOST_CATALOG_REPO) : g_set.repo) + "/releases/download/catalog/catalog.json"; }
+static bool fetchCatalog() {
+    std::string body; int st = net::get(catalogUrl(), body, 6 * 1024 * 1024); if (st != 200) { g_status = st < 0 ? L("Cannot reach GitHub", "ما أقدر أوصل لـ GitHub") : std::string(L("GitHub answered ", "رد GitHub ")) + std::to_string(st); return false; }
+    gl::J j; if (!gl::json_parse(body, j) || j["mods"].t != gl::J::Arr) { g_status = L("The catalog is damaged", "ملف المودات تالف"); return false; }
+    g_catalog = j; g_catOk = true; return true;
+}
 static bool loadMeta() {
+    if (ghMode()) {
+        if (!fetchCatalog()) return false;
+        g_cats = {"all", "favorites", "installed"}; g_serverPolicy.roots = {g_set.game.folder};
+        for (size_t i = 0; i < g_catalog["mods"].size(); i++) { std::string c = g_catalog["mods"].at(i)["category"].str(); if (!c.empty() && std::find(g_cats.begin(), g_cats.end(), c) == g_cats.end()) g_cats.push_back(c); }
+        return true;
+    }
     std::string body; int st = net::get(server() + "/meta", body, 64 * 1024); if (st != 200) return false;
     gl::J j; if (!gl::json_parse(body, j)) return false;
     g_cats = {"all", "favorites", "installed"}; g_serverPolicy.roots.clear();
@@ -543,11 +562,27 @@ static void parseMod(const gl::J &m, Mod &o) {
     o.version = m["version"].str(); o.region = m["region"].str(); o.gameVersion = m["game_version"].str(); o.sha = m["sha256"].str(); o.versionId = (long)m["version_id"].num();
     o.size = (long long)m["size"].num(); o.downloads = (long)m["downloads"].num(); o.rating = m["rating"].num(); o.ratingCount = (int)m["rating_count"].num();
     o.cusa.clear(); for (size_t i = 0; i < m["cusa"].size(); i++) o.cusa.push_back(m["cusa"].at(i).str());
+    o.url = m["url"].str(); o.updated = m["updated"].str();
 }
 
 static bool loadMods() {
     g_installed = gl::registry_ids(registryPath());
     std::string cat = g_cats[g_catIdx];
+    if (ghMode()) {
+        if (!g_catOk && !fetchCatalog()) return false;
+        g_mods.clear();
+        for (size_t i = 0; i < g_catalog["mods"].size(); i++) {
+            Mod m; parseMod(g_catalog["mods"].at(i), m);
+            if (cat == "favorites" && !isFav(m.id)) continue;
+            if (cat == "installed" && !isInstalled(m.id)) continue;
+            if (cat != "all" && cat != "favorites" && cat != "installed" && m.category != cat) continue;
+            if (g_typeIdx > 0 && m.type != kTypes[g_typeIdx]) continue;
+            g_mods.push_back(m);
+        }
+        if (g_sortIdx == 3) std::sort(g_mods.begin(), g_mods.end(), [](const Mod &a, const Mod &b) { return a.name < b.name; });
+        else std::sort(g_mods.begin(), g_mods.end(), [](const Mod &a, const Mod &b) { return a.updated != b.updated ? a.updated > b.updated : a.id > b.id; });
+        g_sel = std::min(g_sel, std::max(0, (int)g_mods.size() - 1)); g_top = std::min(g_top, g_sel); g_status.clear(); return true;
+    }
     std::string url = server() + "/mods?limit=200&sort=" + kSorts[g_sortIdx];
     if (cat != "all" && cat != "favorites" && cat != "installed") url += "&category=" + cat;
     if (g_typeIdx > 0) url += std::string("&type=") + kTypes[g_typeIdx];
@@ -568,6 +603,7 @@ static void refresh() { busy(L("Loading", "جاري التحميل"), L("Contact
 // ---------- AI YoungBoy: asks the Ghost server (which holds the Gemini key) why an install failed ----------
 static std::string tailLog() { std::string t; gl::read_file(std::string(DATA_DIR) + "/ghost.log", t); if (t.size() > 1500) t.erase(0, t.size() - 1500); return t; }
 static void askAi(const Mod &m, const std::string &err) {
+    if (ghMode()) return;   // AI YoungBoy needs the Ghost server (it holds the Gemini key); not available when mods come straight from GitHub
     g_dlgAi = true; bool yes = confirmDlg(L("AI YoungBoy", "الذكاء الاصطناعي YoungBoy"), {L("Want help figuring out why it failed?", "تبي أساعدك تعرف ليش ما انثبّت؟"), L("Only the error and the app log are sent to your Ghost server.", "يتم إرسال الخطأ وسجل التطبيق فقط إلى سيرفر قوست.")}, GOLD); g_dlgAi = false;
     if (!yes) return;
     busy(L("AI YoungBoy", "YoungBoy"), L("Thinking...", "يفكّر..."));
@@ -600,7 +636,7 @@ static void doInstall(bool force) {
         remove(zip.c_str());
         for (int attempt = 0; attempt < 2; attempt++) {
             struct stat s; uint64_t resume = (attempt == 0 && stat(part.c_str(), &s) == 0) ? (uint64_t)s.st_size : 0;
-            int st = net::download(server() + "/files/" + std::to_string(m.versionId), part, resume, [&](uint64_t d, uint64_t t) { busy(L("Downloading", "جاري التحميل"), m.name, d, t ? t : (uint64_t)m.size); return true; });
+            int st = net::download(ghMode() ? m.url : server() + "/files/" + std::to_string(m.versionId), part, resume, [&](uint64_t d, uint64_t t) { busy(L("Downloading", "جاري التحميل"), m.name, d, t ? t : (uint64_t)m.size); return true; });
             if (st == 416 || (st == 200 && resume)) { remove(part.c_str()); continue; }
             if (st != 200 && st != 206) { message(L("Download failed", "فشل التحميل"), {st < 0 ? L("Connection lost. Press X on the mod again to resume.", "انقطع الاتصال. اضغط X على المود مرة ثانية للمتابعة.") : std::string(L("Server answered ", "رد السيرفر ")) + std::to_string(st)}, DANGER); g_screen = S_DETAIL; askAi(m, st < 0 ? std::string("connection lost during download") : "server answered " + std::to_string(st)); return; }
             break;
@@ -635,7 +671,12 @@ static void doInstall(bool force) {
 
 static void openDetail() {
     if (g_mods.empty()) return;
-    g_cur = g_mods[g_sel]; busy(L("Loading", "جاري التحميل"), L("Fetching mod page...", "جلب صفحة المود..."));
+    g_cur = g_mods[g_sel];
+    if (ghMode()) {   // everything about the mod is already in the catalog
+        for (size_t i = 0; i < g_catalog["mods"].size(); i++) if ((long)g_catalog["mods"].at(i)["id"].num() == g_cur.id) { g_detail = g_catalog["mods"].at(i); g_screen = S_DETAIL; g_dirty = true; return; }
+        return;
+    }
+    busy(L("Loading", "جاري التحميل"), L("Fetching mod page...", "جلب صفحة المود..."));
     std::string body; int st = net::get(server() + "/mods/" + std::to_string(g_cur.id), body, 2 * 1024 * 1024);
     if (st != 200 || !gl::json_parse(body, g_detail)) { g_screen = S_LIST; message(L("Cannot open mod", "ما أقدر أفتح المود"), {st < 0 ? L("No connection to the server.", "ما فيه اتصال بالسيرفر.") : std::string(L("Server answered ", "رد السيرفر ")) + std::to_string(st)}, DANGER); return; }
     g_screen = S_DETAIL; g_dirty = true;
@@ -681,7 +722,8 @@ static void inputSetup(uint32_t b) {
 static void sbActivate(const SbItem &e) {
     if (e.kind == 0) { g_catIdx = e.idx; g_sel = g_top = 0; g_focus = 0; refresh(); }
     else if (e.kind == 1) { g_typeIdx = (g_typeIdx + 1) % 5; g_sel = g_top = 0; refresh(); }
-    else if (e.kind == 2) { g_sortIdx = (g_sortIdx + 1) % 5; g_sel = g_top = 0; refresh(); }
+    else if (e.kind == 2) { g_sortIdx = ghMode() ? (g_sortIdx == 3 ? 0 : 3) : (g_sortIdx + 1) % 5; g_sel = g_top = 0; refresh(); }
+    else if (e.kind == 5) { g_catOk = false; refresh(); }
     else if (e.kind == 3) { g_screen = S_SETUP; g_focus = 0; }
     else setLang(g_mir ? "en" : "ar");
 }
@@ -775,6 +817,7 @@ int main() {
     mkdir(DATA_DIR, 0777);
     if (!gl::settings_load(settingsPath(), g_set)) { g_set.server = GHOST_DEFAULT_SERVER; gl::settings_save(settingsPath(), g_set); }
     if (g_set.server.empty()) g_set.server = GHOST_DEFAULT_SERVER;
+    if (ghMode() && g_set.updateSource == "server") g_set.updateSource = "github";   // no Ghost server in GitHub mode
     g_mir = g_set.lang == "ar";
 
     busy(L("Ghost Library", "قوست لايبرري"), L("Starting network...", "تشغيل الشبكة..."));
