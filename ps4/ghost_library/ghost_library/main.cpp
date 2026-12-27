@@ -534,11 +534,12 @@ static std::string server() { return g_set.server.empty() ? std::string(GHOST_DE
 #define GHOST_CATALOG_REPO "tmesa-dev/ghost-library"
 #endif
 // GitHub mode: the list of mods is catalog.json, an asset of the release tagged "catalog"; the zip files are assets of the release tagged "mods".
+static std::string errCode() { char t[40]; snprintf(t, sizeof t, "(code 0x%08X)", (unsigned)net::last_error()); return t; }
 static bool ghMode() { return g_set.source != "server"; }
 static gl::J g_catalog; static bool g_catOk = false;
 static std::string catalogUrl() { return "https://github.com/" + (g_set.repo.empty() ? std::string(GHOST_CATALOG_REPO) : g_set.repo) + "/releases/download/catalog/catalog.json"; }
 static bool fetchCatalog() {
-    std::string body; int st = net::get(catalogUrl(), body, 6 * 1024 * 1024); if (st != 200) { g_status = st < 0 ? L("Cannot reach GitHub", "ما أقدر أوصل لـ GitHub") : std::string(L("GitHub answered ", "رد GitHub ")) + std::to_string(st); return false; }
+    std::string body; int st = net::get(catalogUrl(), body, 6 * 1024 * 1024); if (st != 200) { g_status = st < 0 ? std::string(L("Cannot reach GitHub ", "ما أقدر أوصل لـ GitHub ")) + errCode() : std::string(L("GitHub answered ", "رد GitHub ")) + std::to_string(st); logLine("CATALOG FAIL " + g_status); return false; }
     gl::J j; if (!gl::json_parse(body, j) || j["mods"].t != gl::J::Arr) { g_status = L("The catalog is damaged", "ملف المودات تالف"); return false; }
     g_catalog = j; g_catOk = true; return true;
 }
@@ -598,7 +599,7 @@ static bool loadMods() {
     g_sel = std::min(g_sel, std::max(0, (int)g_mods.size() - 1)); g_top = std::min(g_top, g_sel); g_status.clear(); return true;
 }
 
-static void refresh() { busy(L("Loading", "جاري التحميل"), L("Contacting server...", "الاتصال بالسيرفر...")); bool ok = loadMods(); g_screen = S_LIST; g_dirty = true; if (!ok) message(L("Server unreachable", "ما قدرت أتصل بالسيرفر"), {L("Could not load the library.", "تعذّر تحميل المكتبة."), L("Check your internet connection and try again.", "تأكد من اتصال الإنترنت وجرّب مرة ثانية.")}, DANGER); }
+static void refresh() { busy(L("Loading", "جاري التحميل"), L("Contacting server...", "الاتصال بالسيرفر...")); bool ok = loadMods(); g_screen = S_LIST; g_dirty = true; if (!ok) message(L("Server unreachable", "ما قدرت أتصل بالسيرفر"), {L("Could not load the library.", "تعذّر تحميل المكتبة."), g_status, L("Check your internet connection and try again.", "تأكد من اتصال الإنترنت وجرّب مرة ثانية.")}, DANGER); }
 
 // ---------- AI YoungBoy: asks the Ghost server (which holds the Gemini key) why an install failed ----------
 static std::string tailLog() { std::string t; gl::read_file(std::string(DATA_DIR) + "/ghost.log", t); if (t.size() > 1500) t.erase(0, t.size() - 1500); return t; }
@@ -829,7 +830,7 @@ int main() {
     for (size_t i = 0; i < g_serverPolicy.roots.size(); i++) if (g_serverPolicy.roots[i] == g_set.game.folder) g_folderIdx = (int)i;
     g_screen = g_set.game.done ? S_LIST : S_SETUP; g_dirty = true;
     if (netOk) { gl::UpdateInfo u; bool failed = false; if (fetchUpdate(u, failed)) forcedUpdate(u); }   // newer version => cannot continue; unreachable source => carry on
-    if (!metaOk) message(L("Server unreachable", "ما قدرت أتصل بالسيرفر"), {netOk ? std::string(L("Could not connect.", "ما قدرت أتصل.")) : std::string(L("Network could not start.", "الشبكة ما اشتغلت.")), L("Check your internet connection, then restart the app.", "تأكد من اتصال الإنترنت وبعدها أعد تشغيل التطبيق.")}, DANGER);
+    if (!metaOk) message(L("Server unreachable", "ما قدرت أتصل بالسيرفر"), {netOk ? std::string(L("Could not connect.", "ما قدرت أتصل.")) + " " + g_status : std::string(L("Network could not start.", "الشبكة ما اشتغلت.")), L("Check your internet connection, then restart the app.", "تأكد من اتصال الإنترنت وبعدها أعد تشغيل التطبيق.")}, DANGER);
 
     int dirty = 2;
     for (;;) {

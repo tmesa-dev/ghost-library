@@ -12,6 +12,8 @@
 #define NET_POOLSIZE (4 * 1024)
 
 namespace net {
+static int g_lastErr = 0;
+int last_error() { return g_lastErr; }
 static int g_netMem = 0, g_httpCtx = 0, g_sslCtx = 0;
 static bool g_ready = false;
 
@@ -59,24 +61,24 @@ struct Req {
 static int open(Req &r, const std::string &url, uint64_t rangeFrom, int method = ORBIS_METHOD_GET, const std::string *body = nullptr) {
     if (!g_ready) return -1;
     r.tpl = sceHttpCreateTemplate(g_httpCtx, HTTP_USER_AGENT, ORBIS_HTTP_VERSION_1_1, 1);
-    if (r.tpl < 0) return -1;
+    if (r.tpl < 0) { g_lastErr = r.tpl; return -1; }
 #ifdef GHOST_INSECURE_TLS
     sceHttpsSetSslCallback(r.tpl, skipSsl, NULL);
 #endif
     r.conn = sceHttpCreateConnectionWithURL(r.tpl, url.c_str(), 1);
-    if (r.conn < 0) return -1;
+    if (r.conn < 0) { g_lastErr = r.conn; return -1; }
     sceHttpSetConnectTimeOut(r.conn, 6 * 1000 * 1000);   // short: an unreachable server must not freeze the screen for long
     r.req = sceHttpCreateRequestWithURL(r.conn, method, url.c_str(), body ? (uint64_t)body->size() : 0);
-    if (r.req < 0) return -1;
+    if (r.req < 0) { g_lastErr = r.req; return -1; }
     if (rangeFrom > 0) {
         char h[64];
         snprintf(h, sizeof h, "bytes=%llu-", (unsigned long long)rangeFrom);
         sceHttpAddRequestHeader(r.req, "Range", h, 0 /* overwrite */);
     }
     if (body) sceHttpAddRequestHeader(r.req, "Content-Type", "application/json", 0);
-    if (sceHttpSendRequest(r.req, body ? body->data() : NULL, body ? body->size() : 0) < 0) return -1;
+    g_lastErr = 0; int sr = sceHttpSendRequest(r.req, body ? body->data() : NULL, body ? body->size() : 0); if (sr < 0) { g_lastErr = sr; return -1; }   // DNS / TLS certificate problems end up here
     int32_t status = 0;
-    if (sceHttpGetStatusCode(r.req, &status) < 0) return -1;
+    int gs = sceHttpGetStatusCode(r.req, &status); if (gs < 0) { g_lastErr = gs; return -1; }
     return status;
 }
 
