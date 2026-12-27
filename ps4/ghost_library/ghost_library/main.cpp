@@ -101,6 +101,7 @@ static void rrect(int x, int y, int w, int h, Color c, int a, int r = 10) {   //
     rectA(x, y + r, w, h - 2 * r, c, a);
 }
 static void glow(int x, int y, int w, int h, Color c) { for (int i = 1; i <= 7; i++) { int a = 80 - i * 10; rectA(x - i, y - i, w + 2 * i, 1, c, a); rectA(x - i, y + h + i - 1, w + 2 * i, 1, c, a); rectA(x - i, y - i, 1, h + 2 * i, c, a); rectA(x + w + i - 1, y - i, 1, h + 2 * i, c, a); } }
+static void selBox(int x, int y, int w, int h, Color c) { const int t = 3; rectA(x - t, y - t, w + 2 * t, t, c, 255); rectA(x - t, y + h, w + 2 * t, t, c, 255); rectA(x - t, y, t, h, c, 255); rectA(x + w, y, t, h, c, 255); }   // crisp selection box: no doubt about what is selected
 static void panel(int x, int y, int w, int h, Color c = CARD) { rrect(x, y, w, h, c, 228, 16); rectA(x + 16, y, w - 32, 3, ACCENT, 230); }
 static void gradBar(int x, int y, int w, int h, double pct) {
     if (pct < 0) pct = 0; if (pct > 1) pct = 1;
@@ -298,7 +299,7 @@ static void drawSidebar() {
     for (int i = 0; i < vis && g_sbTop + i < (int)it.size(); i++) {
         const SbItem &e = it[g_sbTop + i]; int y = 178 + i * h; bool cur = e.kind == 0 && e.idx == g_catIdx, sel = g_focus == 1 && g_sbTop + i == g_sbSel;
         if (i > 0 && e.kind != 0 && it[g_sbTop + i - 1].kind == 0) rectA(30, y - 5, SB_W - 60, 2, LINE, 255);
-        if (sel) { rrect(14, y, SB_W - 28, h - 8, GOLD, 50, 14); glow(14, y, SB_W - 28, h - 8, GOLD); }
+        if (sel) { rrect(14, y, SB_W - 28, h - 8, GOLD, 50, 14); glow(14, y, SB_W - 28, h - 8, GOLD); selBox(14, y, SB_W - 28, h - 8, GOLD); }
         else if (cur) rrect(14, y, SB_W - 28, h - 8, ACCENT, 70, 14);
         rrect(34, y + 9, 30, 30, e.col, 255, 9);
         text(fM, 82, y + 35, fit(fM, e.label, SB_W - 82 - 24), sel ? GOLD : TXT);
@@ -325,7 +326,7 @@ static void drawList() {
     for (int i = 0; i < rows && g_top + i < (int)g_mods.size(); i++) {
         const Mod &m = g_mods[g_top + i]; bool sel = g_top + i == g_sel && g_focus == 0; bool cur = g_top + i == g_sel; int y = y0 + i * rowH, rh = rowH - 8;
         rrect(x, y, w, rh, sel ? FIELD : CARD, sel ? 245 : 190, 14);
-        if (sel) { glow(x, y, w, rh, GOLD); rectA(x, y + 8, 6, rh - 16, GOLD, 255); } else if (cur) rectA(x, y + 8, 4, rh - 16, ACCENT, 220);
+        if (sel) { glow(x, y, w, rh, GOLD); selBox(x, y, w, rh, GOLD); } else if (cur) rectA(x, y + 8, 4, rh - 16, ACCENT, 220);
         Color tc = typeColor(m.type); rrect(x + 18, y + 8, 60, 60, tc, 200, 14);
         std::string ini = gl::utf8_encode(gl::utf8_decode(m.name).substr(0, 1)); text(fM, x + 18 + (60 - tw(fM, ini)) / 2, y + 50, ini, TXT);
         text(fM, x + 96, y + 36, fit(fM, m.name, 520), sel ? GOLD : TXT);
