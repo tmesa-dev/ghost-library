@@ -17,7 +17,7 @@ if (args.Length >= 2 && args[0] == "keygen")
 if (args.Length >= 5 && args[0] == "manifest")
 {
     var dir = args[1]; var version = args[2]; var notes = args[3]; var key = File.ReadAllText(args[4]);
-    var map = new Dictionary<string, string> { ["manager"] = "Ghost-Manager-Setup.exe", ["pkg"] = "Ghost-Library.pkg" };
+    var map = new Dictionary<string, string> { ["manager"] = "Ghost-Manager-Setup.exe", ["pkg"] = $"Ghost-Library-{version}.pkg" };
     var comps = new Dictionary<string, UpdateFile>();
     foreach (var (name, file) in map)
     {

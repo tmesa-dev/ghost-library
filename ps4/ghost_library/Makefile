@@ -1,13 +1,14 @@
 # Ghost Library for PS4 (OpenOrbis). Build inside WSL/Linux:  make SERVER=http://<your-server>:5080
 TITLE       := Ghost Library
-VERSION     := 1.03
+# PS4 "version" field is xx.yy: 1.3.6 -> 01.36
+VERSION     = $(strip $(shell echo "$(APP_VERSION)" | awk -F. '{printf "%02d.%02d", $$1, $$2*10+$$3}'))
 TITLE_ID    := GHST00001
 CONTENT_ID  := IV0000-GHST00001_00-GHOSTLIBRARY0000
 
 # Backend the app talks to (can also be changed later in /data/ghost/settings.cfg on the console).
 SERVER      ?= http://127.0.0.1:5080
 # Version compared against update.json (keep in step with the Windows apps) and the GitHub repo that hosts releases.
-APP_VERSION ?= 1.3.5
+APP_VERSION ?= 1.3.6
 UPDATE_REPO ?= tmesa-dev/ghost-library
 
 LIBS        := -lc -lkernel -lc++ -lSceVideoOut -lSceSysmodule -lSceFreeType -lSceNet -lSceHttp -lSceSsl -lScePad -lSceUserService -lSceAudioOut
