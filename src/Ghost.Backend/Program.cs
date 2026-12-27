@@ -24,7 +24,7 @@ if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.Length < 32)
 }
 var tokens = new TokenService(jwtKey);
 var db = new Db(Path.Combine(dataDir, "ghost.db"));
-var allowedRoots = cfg.GetSection("Ghost:AllowedRoots").Get<string[]>() ?? ["/data/orbx/gtav"];
+var allowedRoots = cfg.GetSection("Ghost:AllowedRoots").Get<string[]>() ?? ["/data/orbx/gta"];
 var policy = new InstallPathPolicy(allowedRoots);
 var adminEmail = cfg["Ghost:AdminEmail"]?.ToLowerInvariant();
 var accessPassword = cfg["Ghost:AccessPassword"];   // shared password handed out by the owner; publishers join with it + any display name

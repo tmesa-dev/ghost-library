@@ -15,3 +15,5 @@ ps4/*.err
 ps4/look.sh
 ps4/try-hello.sh
 ps4/deps.sh
+owner-data
+ps4/preview.png

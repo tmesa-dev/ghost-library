@@ -32,9 +32,9 @@ public class RegistryTests
 
 public class PolicyTests
 {
-    readonly InstallPathPolicy p = new(new[] { "/data/orbx/gtav" });
-    [Theory][InlineData("/data/orbx/gtav/mods/a.rpf")][InlineData("\\data\\orbx\\gtav\\x")] public void Allows(string s) => Assert.True(p.TryResolve(s, out _, out _));
-    [Theory][InlineData("/system/x")][InlineData("/data/orbx/gtav/../../etc")][InlineData("rel/x")][InlineData("/data/orbx/gtavX/a")] public void Blocks(string s) => Assert.False(p.TryResolve(s, out _, out _));
+    readonly InstallPathPolicy p = new(new[] { "/data/orbx/gta" });
+    [Theory][InlineData("/data/orbx/gta/mods/a.rpf")][InlineData("\\data\\orbx\\gta\\x")] public void Allows(string s) => Assert.True(p.TryResolve(s, out _, out _));
+    [Theory][InlineData("/system/x")][InlineData("/data/orbx/gta/../../etc")][InlineData("rel/x")][InlineData("/data/orbx/gtaX/a")] public void Blocks(string s) => Assert.False(p.TryResolve(s, out _, out _));
 }
 
 public class InstallTests : IDisposable
@@ -43,31 +43,31 @@ public class InstallTests : IDisposable
     public InstallTests() => Directory.CreateDirectory(d);
     public void Dispose() => Directory.Delete(d, true);
     string Src(string name, string content) { var f = Path.Combine(d, "src_" + name); File.WriteAllText(f, content); return f; }
-    InstallTransaction Tx() => new(Path.Combine(d, "root"), new InstallPathPolicy(new[] { "/data/orbx/gtav" }), Path.Combine(d, "bak"));
-    string A => Path.Combine(d, "root", "data", "orbx", "gtav", "a.txt");
+    InstallTransaction Tx() => new(Path.Combine(d, "root"), new InstallPathPolicy(new[] { "/data/orbx/gta" }), Path.Combine(d, "bak"));
+    string A => Path.Combine(d, "root", "data", "orbx", "gta", "a.txt");
 
-    [Fact] public void InstallsFiles() { var r = Tx().Run(new("m", new[] { new InstallStep(Src("a", "1"), "/data/orbx/gtav/a.txt", false) })); Assert.True(r.Success); Assert.Equal("1", File.ReadAllText(A)); }
+    [Fact] public void InstallsFiles() { var r = Tx().Run(new("m", new[] { new InstallStep(Src("a", "1"), "/data/orbx/gta/a.txt", false) })); Assert.True(r.Success); Assert.Equal("1", File.ReadAllText(A)); }
     [Fact] public void RefusesOutsidePath() { var r = Tx().Run(new("m", new[] { new InstallStep(Src("a", "1"), "/system/a.txt", false) })); Assert.False(r.Success); }
     [Fact] public void RefusesOverwriteWithoutConsent()
     {
-        Tx().Run(new("m", new[] { new InstallStep(Src("a", "old"), "/data/orbx/gtav/a.txt", false) }));
-        var r = Tx().Run(new("m", new[] { new InstallStep(Src("b", "new"), "/data/orbx/gtav/a.txt", true) }));
+        Tx().Run(new("m", new[] { new InstallStep(Src("a", "old"), "/data/orbx/gta/a.txt", false) }));
+        var r = Tx().Run(new("m", new[] { new InstallStep(Src("b", "new"), "/data/orbx/gta/a.txt", true) }));
         Assert.False(r.Success); Assert.Equal("old", File.ReadAllText(A));
     }
     [Fact] public void RollsBackOnFailure()
     {
-        Tx().Run(new("m", new[] { new InstallStep(Src("a", "old"), "/data/orbx/gtav/a.txt", false) }));
-        var plan = new InstallPlan("m", new[] { new InstallStep(Src("b", "new"), "/data/orbx/gtav/a.txt", true), new InstallStep(Src("c", "x"), "/data/orbx/gtav/c.txt", false) });
+        Tx().Run(new("m", new[] { new InstallStep(Src("a", "old"), "/data/orbx/gta/a.txt", false) }));
+        var plan = new InstallPlan("m", new[] { new InstallStep(Src("b", "new"), "/data/orbx/gta/a.txt", true), new InstallStep(Src("c", "x"), "/data/orbx/gta/c.txt", false) });
         var r = Tx().Run(plan, _ => true, s => { if (s.TargetPath.EndsWith("c.txt")) throw new IOException("disk full"); });
         Assert.False(r.Success);
         Assert.Equal("old", File.ReadAllText(A));
-        Assert.False(File.Exists(Path.Combine(d, "root", "data", "orbx", "gtav", "c.txt")));
+        Assert.False(File.Exists(Path.Combine(d, "root", "data", "orbx", "gta", "c.txt")));
     }
     [Fact] public void EditsDlcListKeepingExisting()
     {
-        var list = Path.Combine(d, "root", "data", "orbx", "gtav", "dlclist.xml"); Directory.CreateDirectory(Path.GetDirectoryName(list)!);
+        var list = Path.Combine(d, "root", "data", "orbx", "gta", "dlclist.xml"); Directory.CreateDirectory(Path.GetDirectoryName(list)!);
         File.WriteAllText(list, "<R><Paths><Item>dlcpacks:/a/</Item></Paths></R>");
-        var r = Tx().Run(new("m", new[] { new InstallStep(Src("a", "1"), "/data/orbx/gtav/a.txt", false) }, "mycar", "/data/orbx/gtav/dlclist.xml"));
+        var r = Tx().Run(new("m", new[] { new InstallStep(Src("a", "1"), "/data/orbx/gta/a.txt", false) }, "mycar", "/data/orbx/gta/dlclist.xml"));
         Assert.True(r.Success); var t = File.ReadAllText(list); Assert.Contains("dlcpacks:/mycar/", t); Assert.Contains("dlcpacks:/a/", t);
     }
     [Fact] public void Sha256Works() { var f = Src("h", "abc"); Assert.True(Hashing.Verify(f, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")); }

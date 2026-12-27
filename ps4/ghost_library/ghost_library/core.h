@@ -40,7 +40,7 @@ bool mkdir_p(const std::string &p);
 
 // ---------- path policy ----------
 struct PathPolicy {
-    std::vector<std::string> roots;  // e.g. "/data/orbx/gtav"
+    std::vector<std::string> roots;  // e.g. "/data/orbx/gta"
     bool resolve(const std::string &in, std::string &normalized, std::string &err) const;
 };
 bool is_blocked_extension(const std::string &name);
@@ -84,7 +84,7 @@ struct GameSetup {
     std::string region = "US";    // US | EU
     std::string cusa = "CUSA00419";
     std::string gameVersion = "1.50";
-    std::string folder = "/data/orbx/gtav";
+    std::string folder = "/data/orbx/gta";
 };
 enum CompatLevel { CompatOk, CompatWarn, CompatBlock };
 struct Compat { CompatLevel level; std::string message; };
@@ -94,6 +94,7 @@ struct Settings {
     GameSetup game;
     std::string server;
     std::vector<long> favorites;
+    std::string lang = "en";               // "en" | "ar"
     std::string updateSource = "server";   // "server" | "github" | "custom"
     std::string updateUrl;                 // base URL for "custom" (edit settings.cfg: update_url=...)
 };
@@ -107,5 +108,13 @@ struct UpdateInfo { std::string version, notes, file, sha256; uint64_t size = 0;
 bool version_newer(const std::string &candidate, const std::string &current);   // dotted numeric compare: 1.10 > 1.2
 bool update_parse(const std::string &json, const std::string &component, UpdateInfo &out);   // false when absent/malformed/unsafe
 std::string update_base_url(const Settings &s, const std::string &repo);          // always ends with '/'
+
+// ---- text: UTF-8, Arabic shaping and bidi (so Arabic shows connected and right-to-left with a plain glyph renderer) ----
+std::u32string utf8_decode(const std::string &s);                // invalid bytes become U+FFFD; never reads past the end
+std::string utf8_encode(const std::u32string &s);
+bool has_arabic(const std::u32string &s);
+// Takes logical-order text, joins Arabic letters into presentation forms (U+FE70..FEFF, U+FB50..), drops tashkeel marks,
+// and returns the codepoints in LEFT-TO-RIGHT DRAW ORDER. rtlParagraph: base direction (true for the Arabic UI).
+std::u32string bidi_visual(const std::u32string &logical, bool rtlParagraph);
 
 }  // namespace gl

@@ -479,6 +479,7 @@ bool settings_load(const std::string &path, Settings &s) {
         else if (k == "game_version") s.game.gameVersion = v;
         else if (k == "folder") s.game.folder = v;
         else if (k == "server") s.server = v;
+        else if (k == "lang" && (v == "en" || v == "ar")) s.lang = v;
         else if (k == "update_source" && (v == "server" || v == "github" || v == "custom")) s.updateSource = v;
         else if (k == "update_url") s.updateUrl = v;
         else if (k == "favorites") { s.favorites.clear(); size_t p = 0; while (p < v.size()) { size_t c = v.find(',', p); if (c == std::string::npos) c = v.size(); long id = atol(v.substr(p, c - p).c_str()); if (id > 0) s.favorites.push_back(id); p = c + 1; } }
@@ -488,7 +489,7 @@ bool settings_load(const std::string &path, Settings &s) {
 
 bool settings_save(const std::string &path, const Settings &s) {
     std::string o = std::string("setup_done=") + (s.game.done ? "1" : "0") + "\nregion=" + s.game.region + "\ncusa=" + s.game.cusa + "\ngame_version=" + s.game.gameVersion +
-                    "\nfolder=" + s.game.folder + "\nserver=" + s.server + "\nupdate_source=" + s.updateSource + "\nupdate_url=" + s.updateUrl + "\nfavorites=";
+                    "\nfolder=" + s.game.folder + "\nserver=" + s.server + "\nlang=" + s.lang + "\nupdate_source=" + s.updateSource + "\nupdate_url=" + s.updateUrl + "\nfavorites=";
     for (size_t i = 0; i < s.favorites.size(); i++) o += (i ? "," : "") + std::to_string(s.favorites[i]);
     o += "\n";
     std::string dir = path.substr(0, path.rfind('/')); if (path.rfind('/') != std::string::npos) mkdir_p(dir);
@@ -530,6 +531,115 @@ std::string update_base_url(const Settings &s, const std::string &repo) {
     else b = s.server + "/updates/";
     if (b.empty() || b.back() != '/') b += '/';
     return b;
+}
+
+// ================= text =================
+std::u32string utf8_decode(const std::string &s) {
+    std::u32string o; size_t i = 0, n = s.size();
+    while (i < n) {
+        unsigned char b = (unsigned char)s[i]; char32_t cp; int len;
+        if (b < 0x80) { cp = b; len = 1; }
+        else if ((b & 0xE0) == 0xC0) { cp = b & 0x1F; len = 2; }
+        else if ((b & 0xF0) == 0xE0) { cp = b & 0x0F; len = 3; }
+        else if ((b & 0xF8) == 0xF0) { cp = b & 0x07; len = 4; }
+        else { o.push_back(0xFFFD); i++; continue; }
+        if (i + (size_t)len > n) { o.push_back(0xFFFD); break; }
+        bool ok = true;
+        for (int k = 1; k < len; k++) { unsigned char c = (unsigned char)s[i + k]; if ((c & 0xC0) != 0x80) { ok = false; break; } cp = (cp << 6) | (c & 0x3F); }
+        if (!ok || (len == 2 && cp < 0x80) || (len == 3 && cp < 0x800) || (len == 4 && (cp < 0x10000 || cp > 0x10FFFF)) || (cp >= 0xD800 && cp <= 0xDFFF)) { o.push_back(0xFFFD); i++; continue; }
+        o.push_back(cp); i += (size_t)len;
+    }
+    return o;
+}
+std::string utf8_encode(const std::u32string &s) {
+    std::string o;
+    for (char32_t c : s) {
+        if (c < 0x80) o += (char)c;
+        else if (c < 0x800) { o += (char)(0xC0 | (c >> 6)); o += (char)(0x80 | (c & 0x3F)); }
+        else if (c < 0x10000) { o += (char)(0xE0 | (c >> 12)); o += (char)(0x80 | ((c >> 6) & 0x3F)); o += (char)(0x80 | (c & 0x3F)); }
+        else { o += (char)(0xF0 | (c >> 18)); o += (char)(0x80 | ((c >> 12) & 0x3F)); o += (char)(0x80 | ((c >> 6) & 0x3F)); o += (char)(0x80 | (c & 0x3F)); }
+    }
+    return o;
+}
+
+namespace {
+struct Shape { char32_t cp, iso, fin, ini, med; };   // 0 = form does not exist
+const Shape kShapes[] = {
+    {0x0621, 0xFE80, 0, 0, 0},
+    {0x0622, 0xFE81, 0xFE82, 0, 0}, {0x0623, 0xFE83, 0xFE84, 0, 0}, {0x0624, 0xFE85, 0xFE86, 0, 0}, {0x0625, 0xFE87, 0xFE88, 0, 0},
+    {0x0626, 0xFE89, 0xFE8A, 0xFE8B, 0xFE8C}, {0x0627, 0xFE8D, 0xFE8E, 0, 0}, {0x0628, 0xFE8F, 0xFE90, 0xFE91, 0xFE92}, {0x0629, 0xFE93, 0xFE94, 0, 0},
+    {0x062A, 0xFE95, 0xFE96, 0xFE97, 0xFE98}, {0x062B, 0xFE99, 0xFE9A, 0xFE9B, 0xFE9C}, {0x062C, 0xFE9D, 0xFE9E, 0xFE9F, 0xFEA0},
+    {0x062D, 0xFEA1, 0xFEA2, 0xFEA3, 0xFEA4}, {0x062E, 0xFEA5, 0xFEA6, 0xFEA7, 0xFEA8}, {0x062F, 0xFEA9, 0xFEAA, 0, 0}, {0x0630, 0xFEAB, 0xFEAC, 0, 0},
+    {0x0631, 0xFEAD, 0xFEAE, 0, 0}, {0x0632, 0xFEAF, 0xFEB0, 0, 0}, {0x0633, 0xFEB1, 0xFEB2, 0xFEB3, 0xFEB4}, {0x0634, 0xFEB5, 0xFEB6, 0xFEB7, 0xFEB8},
+    {0x0635, 0xFEB9, 0xFEBA, 0xFEBB, 0xFEBC}, {0x0636, 0xFEBD, 0xFEBE, 0xFEBF, 0xFEC0}, {0x0637, 0xFEC1, 0xFEC2, 0xFEC3, 0xFEC4}, {0x0638, 0xFEC5, 0xFEC6, 0xFEC7, 0xFEC8},
+    {0x0639, 0xFEC9, 0xFECA, 0xFECB, 0xFECC}, {0x063A, 0xFECD, 0xFECE, 0xFECF, 0xFED0}, {0x0640, 0x0640, 0x0640, 0x0640, 0x0640},
+    {0x0641, 0xFED1, 0xFED2, 0xFED3, 0xFED4}, {0x0642, 0xFED5, 0xFED6, 0xFED7, 0xFED8}, {0x0643, 0xFED9, 0xFEDA, 0xFEDB, 0xFEDC}, {0x0644, 0xFEDD, 0xFEDE, 0xFEDF, 0xFEE0},
+    {0x0645, 0xFEE1, 0xFEE2, 0xFEE3, 0xFEE4}, {0x0646, 0xFEE5, 0xFEE6, 0xFEE7, 0xFEE8}, {0x0647, 0xFEE9, 0xFEEA, 0xFEEB, 0xFEEC}, {0x0648, 0xFEED, 0xFEEE, 0, 0},
+    {0x0649, 0xFEEF, 0xFEF0, 0, 0}, {0x064A, 0xFEF1, 0xFEF2, 0xFEF3, 0xFEF4},
+    {0x067E, 0xFB56, 0xFB57, 0xFB58, 0xFB59}, {0x0686, 0xFB7A, 0xFB7B, 0xFB7C, 0xFB7D}, {0x0698, 0xFB8A, 0xFB8B, 0, 0}, {0x06A4, 0xFB6A, 0xFB6B, 0xFB6C, 0xFB6D},
+    {0x06A9, 0xFB8E, 0xFB8F, 0xFB90, 0xFB91}, {0x06AF, 0xFB92, 0xFB93, 0xFB94, 0xFB95}, {0x06CC, 0xFBFC, 0xFBFD, 0xFBFE, 0xFBFF},
+};
+const Shape *shape_of(char32_t c) { for (const Shape &s : kShapes) if (s.cp == c) return &s; return nullptr; }
+bool is_mark(char32_t c) { return (c >= 0x064B && c <= 0x065F) || c == 0x0670 || (c >= 0x06D6 && c <= 0x06DC) || c == 0x200C || c == 0x200D; }
+bool is_arabic_cp(char32_t c) { return (c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F) || (c >= 0xFB50 && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFF); }
+char32_t lam_alef(char32_t alef, bool fin) {
+    switch (alef) { case 0x0622: return fin ? 0xFEF6 : 0xFEF5; case 0x0623: return fin ? 0xFEF8 : 0xFEF7; case 0x0625: return fin ? 0xFEFA : 0xFEF9; case 0x0627: return fin ? 0xFEFC : 0xFEFB; }
+    return 0;
+}
+char32_t mirror(char32_t c) {
+    switch (c) { case '(': return ')'; case ')': return '('; case '[': return ']'; case ']': return '['; case '{': return '}'; case '}': return '{'; case '<': return '>'; case '>': return '<'; case 0xAB: return 0xBB; case 0xBB: return 0xAB; }
+    return c;
+}
+bool is_digit(char32_t c) { return (c >= '0' && c <= '9') || (c >= 0x0660 && c <= 0x0669); }
+}  // namespace
+
+bool has_arabic(const std::u32string &s) { for (char32_t c : s) if (is_arabic_cp(c)) return true; return false; }
+
+std::u32string bidi_visual(const std::u32string &logical, bool rtlPara) {
+    // 1. drop marks (we have no mark positioning) and join letters
+    std::u32string in; for (char32_t c : logical) if (!is_mark(c)) in.push_back(c);
+    std::u32string sh; sh.reserve(in.size());
+    auto dual = [&](size_t i) { const Shape *s = i < in.size() ? shape_of(in[i]) : nullptr; return s && s->ini != 0; };
+    auto joinsFromPrev = [&](size_t i) { const Shape *s = i < in.size() ? shape_of(in[i]) : nullptr; return s && s->fin != 0; };   // can accept a connection from the previous letter
+    for (size_t i = 0; i < in.size(); i++) {
+        const Shape *s = shape_of(in[i]);
+        if (!s) { sh.push_back(in[i]); continue; }
+        bool prevJoin = i > 0 && dual(i - 1);
+        if (in[i] == 0x0644 && i + 1 < in.size() && lam_alef(in[i + 1], false)) { sh.push_back(lam_alef(in[i + 1], prevJoin)); i++; continue; }
+        bool nextJoin = s->ini != 0 && i + 1 < in.size() && joinsFromPrev(i + 1);
+        char32_t f;
+        if (s->ini != 0) f = prevJoin && nextJoin ? s->med : prevJoin ? s->fin : nextJoin ? s->ini : s->iso;
+        else f = (prevJoin && s->fin) ? s->fin : s->iso;
+        sh.push_back(f);
+    }
+    // 2. classify: 1 = R (Arabic), 0 = L (Latin, digits...), 2 = neutral
+    size_t n = sh.size(); std::vector<int> cls(n);
+    for (size_t i = 0; i < n; i++) {
+        char32_t c = sh[i];
+        if (is_arabic_cp(c)) cls[i] = (c >= 0x0660 && c <= 0x0669) ? 0 : 1;
+        else if (is_digit(c) || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c >= 0x80) cls[i] = 0;
+        else cls[i] = 2;
+    }
+    for (size_t i = 1; i + 1 < n; i++) if (cls[i] == 2 && (sh[i] == '.' || sh[i] == ',' || sh[i] == ':' || sh[i] == '/') && is_digit(sh[i - 1]) && is_digit(sh[i + 1])) cls[i] = 0;   // 1,000  3.5  12:30
+    int para = rtlPara ? 1 : 0;
+    std::vector<int> dir(n);
+    for (size_t i = 0; i < n;) {
+        if (cls[i] != 2) { dir[i] = cls[i]; i++; continue; }
+        size_t j = i; while (j < n && cls[j] == 2) j++;
+        int left = i > 0 ? cls[i - 1] : para, right = j < n ? cls[j] : para;
+        int d = left == right ? left : para; for (size_t k = i; k < j; k++) dir[k] = d; i = j;
+    }
+    std::vector<int> lvl(n); int maxl = 0;
+    for (size_t i = 0; i < n; i++) { lvl[i] = para == 1 ? (dir[i] == 1 ? 1 : 2) : (dir[i] == 1 ? 1 : 0); if (lvl[i] > maxl) maxl = lvl[i]; }
+    // 3. reorder (UAX#9 L2) and mirror brackets at odd levels
+    std::u32string out = sh;
+    for (int L = maxl; L >= 1; L--) for (size_t i = 0; i < n;) {
+        if (lvl[i] < L) { i++; continue; }
+        size_t j = i; while (j < n && lvl[j] >= L) j++;
+        std::reverse(out.begin() + (long)i, out.begin() + (long)j); std::reverse(lvl.begin() + (long)i, lvl.begin() + (long)j); i = j;
+    }
+    for (size_t i = 0; i < n; i++) if (lvl[i] % 2 == 1) out[i] = mirror(out[i]);
+    return out;
 }
 
 }  // namespace gl

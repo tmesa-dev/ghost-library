@@ -46,12 +46,12 @@ static void test_json() {
 }
 
 static void test_policy() {
-    PathPolicy p{{"/data/orbx/gtav"}}; std::string n, e;
-    CHECK(p.resolve("/data/orbx/gtav/mods/a.rpf", n, e) && n == "/data/orbx/gtav/mods/a.rpf");
-    CHECK(p.resolve("\\data\\orbx\\gtav\\x", n, e) && n == "/data/orbx/gtav/x");
-    CHECK(p.resolve("/data/orbx/gtav/./a//b", n, e) && n == "/data/orbx/gtav/a/b");
-    CHECK(!p.resolve("/system/x", n, e)); CHECK(!p.resolve("/data/orbx/gtav/../../etc/passwd", n, e)); CHECK(!p.resolve("rel/x", n, e));
-    CHECK(!p.resolve("/data/orbx/gtavX/a", n, e)); CHECK(!p.resolve("", n, e)); CHECK(!p.resolve("/data/orbx", n, e));
+    PathPolicy p{{"/data/orbx/gta"}}; std::string n, e;
+    CHECK(p.resolve("/data/orbx/gta/mods/a.rpf", n, e) && n == "/data/orbx/gta/mods/a.rpf");
+    CHECK(p.resolve("\\data\\orbx\\gta\\x", n, e) && n == "/data/orbx/gta/x");
+    CHECK(p.resolve("/data/orbx/gta/./a//b", n, e) && n == "/data/orbx/gta/a/b");
+    CHECK(!p.resolve("/system/x", n, e)); CHECK(!p.resolve("/data/orbx/gta/../../etc/passwd", n, e)); CHECK(!p.resolve("rel/x", n, e));
+    CHECK(!p.resolve("/data/orbx/gtaX/a", n, e)); CHECK(!p.resolve("", n, e)); CHECK(!p.resolve("/data/orbx", n, e));
     CHECK(is_blocked_extension("a.EXE") && is_blocked_extension("x.sprx") && !is_blocked_extension("car.rpf") && !is_blocked_extension("noext"));
 }
 
@@ -72,52 +72,52 @@ static void test_dlc() {
 static const char *kDlcList = "<R>\n <Paths>\n  <Item>dlcpacks:/a/</Item>\n </Paths>\n</R>\n";
 
 static void test_install() {
-    PathPolicy pol{{"/data/orbx/gtav"}};
+    PathPolicy pol{{"/data/orbx/gta"}};
     std::string d = tmpdir(), root = d + "/root", bak = d + "/bak";
     std::string zip = make_zip(d + "/m.zip", {{"car/car.rpf", "CARDATA"}, {"car/meta.xml", "<a/>"}, {"run.exe", "MZ"}});
-    Plan plan; plan.modId = "m1"; plan.steps = {{"car/car.rpf", "/data/orbx/gtav/mods/car.rpf"}, {"car/meta.xml", "/data/orbx/gtav/mods/meta.xml"}};
+    Plan plan; plan.modId = "m1"; plan.steps = {{"car/car.rpf", "/data/orbx/gta/mods/car.rpf"}, {"car/meta.xml", "/data/orbx/gta/mods/meta.xml"}};
 
     auto r = install_zip(zip, plan, pol, root, bak, false);
-    CHECK(r.ok); CHECK(slurp(root + "/data/orbx/gtav/mods/car.rpf") == "CARDATA");
-    CHECK(!file_exists(root + "/data/orbx/gtav/mods/car.rpf.ghosttmp"));
+    CHECK(r.ok); CHECK(slurp(root + "/data/orbx/gta/mods/car.rpf") == "CARDATA");
+    CHECK(!file_exists(root + "/data/orbx/gta/mods/car.rpf.ghosttmp"));
 
     // refuses to overwrite without approval and leaves the file alone
-    write_file(root + "/data/orbx/gtav/mods/car.rpf", "USERS-OWN");
+    write_file(root + "/data/orbx/gta/mods/car.rpf", "USERS-OWN");
     r = install_zip(zip, plan, pol, root, bak, false);
-    CHECK(!r.ok && slurp(root + "/data/orbx/gtav/mods/car.rpf") == "USERS-OWN");
+    CHECK(!r.ok && slurp(root + "/data/orbx/gta/mods/car.rpf") == "USERS-OWN");
     // with approval: overwrites and keeps a backup
-    r = install_zip(zip, plan, pol, root, bak, true); CHECK(r.ok && slurp(root + "/data/orbx/gtav/mods/car.rpf") == "CARDATA");
+    r = install_zip(zip, plan, pol, root, bak, true); CHECK(r.ok && slurp(root + "/data/orbx/gta/mods/car.rpf") == "CARDATA");
 
     // outside path / traversal / blocked type / missing source: nothing is written
     std::string d2 = tmpdir(); std::string root2 = d2 + "/root";
     Plan bad = plan; bad.steps = {{"car/car.rpf", "/system/priv/car.rpf"}}; CHECK(!install_zip(zip, bad, pol, root2, d2 + "/bak", false).ok);
-    bad.steps = {{"car/car.rpf", "/data/orbx/gtav/../../x"}}; CHECK(!install_zip(zip, bad, pol, root2, d2 + "/bak", false).ok);
-    bad.steps = {{"run.exe", "/data/orbx/gtav/run.exe"}}; CHECK(!install_zip(zip, bad, pol, root2, d2 + "/bak", false).ok);
-    bad.steps = {{"nope.rpf", "/data/orbx/gtav/n.rpf"}}; CHECK(!install_zip(zip, bad, pol, root2, d2 + "/bak", false).ok);
-    bad.steps = {{"car/car.rpf", "/data/orbx/gtav/ok.rpf"}, {"run.exe", "/data/orbx/gtav/run.exe"}};
-    CHECK(!install_zip(zip, bad, pol, root2, d2 + "/bak", false).ok && !file_exists(root2 + "/data/orbx/gtav/ok.rpf"));  // validate-all-first
+    bad.steps = {{"car/car.rpf", "/data/orbx/gta/../../x"}}; CHECK(!install_zip(zip, bad, pol, root2, d2 + "/bak", false).ok);
+    bad.steps = {{"run.exe", "/data/orbx/gta/run.exe"}}; CHECK(!install_zip(zip, bad, pol, root2, d2 + "/bak", false).ok);
+    bad.steps = {{"nope.rpf", "/data/orbx/gta/n.rpf"}}; CHECK(!install_zip(zip, bad, pol, root2, d2 + "/bak", false).ok);
+    bad.steps = {{"car/car.rpf", "/data/orbx/gta/ok.rpf"}, {"run.exe", "/data/orbx/gta/run.exe"}};
+    CHECK(!install_zip(zip, bad, pol, root2, d2 + "/bak", false).ok && !file_exists(root2 + "/data/orbx/gta/ok.rpf"));  // validate-all-first
     CHECK(!install_zip(d2 + "/missing.zip", plan, pol, root2, d2 + "/bak", false).ok);
     write_file(d2 + "/garbage.zip", "this is not a zip"); CHECK(!install_zip(d2 + "/garbage.zip", plan, pol, root2, d2 + "/bak", false).ok);
 
     // failure half-way: everything restored (overwritten file back, new file removed)
     std::string d3 = tmpdir(), root3 = d3 + "/root";
-    write_file(root3 + "/data/orbx/gtav/mods/car.rpf", "ORIGINAL"); // mkdir below makes dirs, create parent first
-    mkdir_p(root3 + "/data/orbx/gtav/mods"); write_file(root3 + "/data/orbx/gtav/mods/car.rpf", "ORIGINAL");
+    write_file(root3 + "/data/orbx/gta/mods/car.rpf", "ORIGINAL"); // mkdir below makes dirs, create parent first
+    mkdir_p(root3 + "/data/orbx/gta/mods"); write_file(root3 + "/data/orbx/gta/mods/car.rpf", "ORIGINAL");
     r = install_zip(zip, plan, pol, root3, d3 + "/bak", true, [](const Step &s) { if (s.source == "car/meta.xml") throw std::runtime_error("disk full"); });
-    CHECK(!r.ok && slurp(root3 + "/data/orbx/gtav/mods/car.rpf") == "ORIGINAL" && !file_exists(root3 + "/data/orbx/gtav/mods/meta.xml"));
+    CHECK(!r.ok && slurp(root3 + "/data/orbx/gta/mods/car.rpf") == "ORIGINAL" && !file_exists(root3 + "/data/orbx/gta/mods/meta.xml"));
     CHECK(r.log.back().find("ROLLED BACK") == 0);
 
     // dlclist add keeps user's entries; invalid xml aborts before any file is written
-    std::string d4 = tmpdir(), root4 = d4 + "/root"; mkdir_p(root4 + "/data/orbx/gtav"); write_file(root4 + "/data/orbx/gtav/dlclist.xml", kDlcList);
-    Plan dp = plan; dp.dlcName = "mycar"; dp.dlcListPath = "/data/orbx/gtav/dlclist.xml";
+    std::string d4 = tmpdir(), root4 = d4 + "/root"; mkdir_p(root4 + "/data/orbx/gta"); write_file(root4 + "/data/orbx/gta/dlclist.xml", kDlcList);
+    Plan dp = plan; dp.dlcName = "mycar"; dp.dlcListPath = "/data/orbx/gta/dlclist.xml";
     r = install_zip(zip, dp, pol, root4, d4 + "/bak", false); CHECK(r.ok);
-    std::string xml = slurp(root4 + "/data/orbx/gtav/dlclist.xml"); CHECK(xml.find("dlcpacks:/a/") != std::string::npos && xml.find("dlcpacks:/mycar/") != std::string::npos);
-    std::string d5 = tmpdir(), root5 = d5 + "/root"; mkdir_p(root5 + "/data/orbx/gtav"); write_file(root5 + "/data/orbx/gtav/dlclist.xml", "<R><Paths>");
-    r = install_zip(zip, dp, pol, root5, d5 + "/bak", false); CHECK(!r.ok && !file_exists(root5 + "/data/orbx/gtav/mods/car.rpf") && slurp(root5 + "/data/orbx/gtav/dlclist.xml") == "<R><Paths>");
+    std::string xml = slurp(root4 + "/data/orbx/gta/dlclist.xml"); CHECK(xml.find("dlcpacks:/a/") != std::string::npos && xml.find("dlcpacks:/mycar/") != std::string::npos);
+    std::string d5 = tmpdir(), root5 = d5 + "/root"; mkdir_p(root5 + "/data/orbx/gta"); write_file(root5 + "/data/orbx/gta/dlclist.xml", "<R><Paths>");
+    r = install_zip(zip, dp, pol, root5, d5 + "/bak", false); CHECK(!r.ok && !file_exists(root5 + "/data/orbx/gta/mods/car.rpf") && slurp(root5 + "/data/orbx/gta/dlclist.xml") == "<R><Paths>");
     // a failure AFTER the dlclist edit is impossible by design (it is last); failure before it restores the user's dlclist untouched:
-    std::string d6 = tmpdir(), root6 = d6 + "/root"; mkdir_p(root6 + "/data/orbx/gtav"); write_file(root6 + "/data/orbx/gtav/dlclist.xml", kDlcList);
+    std::string d6 = tmpdir(), root6 = d6 + "/root"; mkdir_p(root6 + "/data/orbx/gta"); write_file(root6 + "/data/orbx/gta/dlclist.xml", kDlcList);
     r = install_zip(zip, dp, pol, root6, d6 + "/bak", false, [](const Step &s) { if (s.source == "car/meta.xml") throw std::runtime_error("x"); });
-    CHECK(!r.ok && slurp(root6 + "/data/orbx/gtav/dlclist.xml") == kDlcList);
+    CHECK(!r.ok && slurp(root6 + "/data/orbx/gta/dlclist.xml") == kDlcList);
 
     // truncated archive (corrupt data) is detected, nothing left behind
     std::string z = slurp(zip); write_file(d2 + "/trunc.zip", z.substr(0, z.size() / 2)); CHECK(!install_zip(d2 + "/trunc.zip", plan, pol, root2, d2 + "/bak", false).ok);
@@ -141,7 +141,7 @@ static void test_misc() {
     CHECK(t.game.done && t.game.region == "EU" && t.game.cusa == "CUSA00411" && t.game.gameVersion == "1.46" && t.game.folder == "/data/x" && t.server == "http://h:5080" && t.favorites.size() == 3 && t.favorites[2] == 12);
     write_file(d + "/bad.cfg", "region=XX\nfavorites=abc,,-4,7\n\x01garbage"); Settings u; CHECK(settings_load(d + "/bad.cfg", u) && u.game.region == "US" && u.favorites.size() == 1 && u.favorites[0] == 7);
 
-    J detail; json_parse("{\"mod\":{\"version\":\"1.0\"},\"manifest\":{\"Files\":[{\"Source\":\"a\",\"Target\":\"/data/orbx/gtav/a\"}],\"DlcName\":\"x\",\"DlcListPath\":\"/data/orbx/gtav/dlclist.xml\"}}", detail);
+    J detail; json_parse("{\"mod\":{\"version\":\"1.0\"},\"manifest\":{\"Files\":[{\"Source\":\"a\",\"Target\":\"/data/orbx/gta/a\"}],\"DlcName\":\"x\",\"DlcListPath\":\"/data/orbx/gta/dlclist.xml\"}}", detail);
     Plan p; std::string err; CHECK(plan_from_manifest(detail, "7", p, err) && p.steps.size() == 1 && p.dlcName == "x" && p.version == "1.0");
     J empty; json_parse("{\"manifest\":{\"Files\":[]}}", empty); CHECK(!plan_from_manifest(empty, "7", p, err));
 }
@@ -166,8 +166,42 @@ static void test_update() {
     write_file(d + "/b.cfg", "update_source=ftp\n"); Settings u2; CHECK(settings_load(d + "/b.cfg", u2) && u2.updateSource == "server");
 }
 
+static void test_text() {
+    auto U = [](const char *s) { return utf8_decode(s); };
+    CHECK(utf8_encode(U("a\xC3\xA9\xD8\xB3\xF0\x9F\x98\x80")) == "a\xC3\xA9\xD8\xB3\xF0\x9F\x98\x80");
+    CHECK(utf8_decode("\xC3").size() == 1 && utf8_decode("\xC3")[0] == 0xFFFD && utf8_decode("\xC0\x80")[0] == 0xFFFD && utf8_decode("\xED\xA0\x80")[0] == 0xFFFD && utf8_decode("\xFF").size() == 1);
+    // "salam": seen+lam+alef+meem  -> initial seen, lam-alef(final, joined to seen), isolated meem ; drawn right-to-left
+    std::u32string sal = U("\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85");
+    std::u32string v = bidi_visual(sal, true);
+    CHECK(v.size() == 3 && v[0] == 0xFEE1 && v[1] == 0xFEFC && v[2] == 0xFEB3);
+    // "marhaba" mim ra ha ba alef: mim-initial, ra-final, ha-initial, ba-medial?? -> mim ini, ra fin, ha ini, ba med... check ends: alef final
+    std::u32string mrhb = U("\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7");
+    v = bidi_visual(mrhb, true);
+    CHECK(v.size() == 5 && v[4] == 0xFEE3 && v[3] == 0xFEAE && v[2] == 0xFEA3 && v[1] == 0xFE92 && v[0] == 0xFE8E);
+    // isolated letters / hamza / tashkeel dropped
+    CHECK(bidi_visual(U("\xD8\xA7"), true) == std::u32string(1, (char32_t)0xFE8D));
+    CHECK(bidi_visual(U("\xD8\xA8\xD9\x8E"), true).size() == 1);                  // ba + fatha -> fatha dropped
+    CHECK(bidi_visual(U("\xD8\xA1\xD8\xA8"), true) == (std::u32string(1, (char32_t)0xFE8F) + std::u32string(1, (char32_t)0xFE80)));   // hamza never joins
+    // Latin and digits keep their own order inside an Arabic paragraph; whole line is mirrored
+    std::u32string mixed = U("\xD8\xB3 AB 12");
+    v = bidi_visual(mixed, true);   // logical: seen, ' ', A, B, ' ', 1, 2   -> visual: 12 AB ' ' ... seen
+    CHECK(utf8_encode(v) == "AB 12 \xEF\xBA\xB1");
+    // Latin paragraph containing Arabic: Arabic run reversed, rest untouched
+    v = bidi_visual(U("go \xD8\xA8\xD8\xA7 now"), false);
+    CHECK(v.size() == 9 && v[0] == 'g' && v[1] == 'o' && v[3] == 0xFE8E && v[4] == 0xFE91 && v[8] == 'w');
+    // plain English is untouched in an English paragraph; in an Arabic paragraph a pure-Latin line keeps its word order
+    CHECK(bidi_visual(U("Car Pack 2"), false) == U("Car Pack 2") && bidi_visual(U("Car Pack 2"), true) == U("Car Pack 2"));
+    // number with separators stays together; brackets mirror in RTL runs
+    CHECK(utf8_encode(bidi_visual(U("1,000"), true)) == "1,000");
+    v = bidi_visual(U("(\xD8\xA7)"), true); CHECK(v.size() == 3 && v[0] == '(' && v[2] == ')');
+    CHECK(bidi_visual(U(""), true).empty());
+    CHECK(has_arabic(U("a\xD8\xB3")) && !has_arabic(U("abc")));
+    Settings s; s.lang = "ar"; std::string d = tmpdir(); CHECK(settings_save(d + "/l.cfg", s)); Settings t; CHECK(settings_load(d + "/l.cfg", t) && t.lang == "ar");
+    write_file(d + "/m.cfg", "lang=fr\n"); Settings u; CHECK(settings_load(d + "/m.cfg", u) && u.lang == "en");
+}
+
 int main() {
-    test_sha(); test_json(); test_policy(); test_dlc(); test_install(); test_misc(); test_update();
+    test_sha(); test_json(); test_policy(); test_dlc(); test_install(); test_misc(); test_update(); test_text();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }
