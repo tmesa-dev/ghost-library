@@ -8,3 +8,6 @@
 7. Give me the address and I build the PS4 package and the Manager with it baked in (`build-pkg.sh https://YOUR-DOMAIN`, `-p:GhostServer=https://YOUR-DOMAIN`).
 Back up the `ghostdata` volume: it holds the database, the uploaded mods and the signing secret for logins.
 Not tested on a real cloud machine.
+
+## Alternative: an old PC at home (no rent, no domain)
+Install Ubuntu Server on the PC, then run `bash deploy/home-server.sh` (it installs Docker, starts the server, and publishes it with Tailscale Funnel which gives a free HTTPS address). The PC must stay on and online. Not tested on a real machine.
