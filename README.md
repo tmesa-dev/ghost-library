@@ -39,6 +39,9 @@ Self-contained server build: `dotnet publish src/Ghost.Backend -c Release -r win
 ## PS4 language and fonts
 The console app is English or Arabic (R3 on the list, or Setup > Language; saved as `lang=` in `settings.cfg`). Arabic is shaped (letters joined) and laid out right-to-left by our own code in `core.cpp` (tested), drawn with bundled Noto Sans / Noto Sans Arabic (SIL OFL, `ps4/fonts/`), and the whole screen mirrors. `ps4/preview.sh` renders a sample on your PC without a console. Not tested on real hardware.
 
+## Hiding the server from users
+Publishers are never asked for a server address when the build has one baked in: `dotnet publish src/Ghost.Manager -p:Edition=Publisher -p:GhostServer=https://your.server` (the PS4 app already bakes it: `ps4/build-pkg.sh https://your.server`). Without `GhostServer` the Manager still shows the server box. Ghost Owner always shows it. Error messages no longer print the address.
+
 ## Joining and approval (default ON)
 No public accounts. Set `Ghost__AccessPassword` on the server and give that shared password to the people you want as publishers. In **Ghost Manager** they type it plus any display name; the server mints a private device credential (stored DPAPI-encrypted on their PC) and the request is **pending**; their app waits. You approve or decline in **Ghost Owner** (Accounts); approval makes the device a publisher and it signs in directly from then on. Declined/unknown devices are blocked. Open registration and self-service "become publisher" are refused while approval is on (`Ghost__RequireApproval=false` opens the server).
 **Ghost Owner is private: never publish `Ghost-Owner-Setup.exe`** (it is built in `dist\` only, has no update source, and is absent from `update.json`). Owner account: set `Ghost__AdminEmail` and register that email first; Ghost Owner signs in with that email and password. Accounts created before approval existed stay active.
@@ -54,8 +57,8 @@ Releasing (owner only, signing key never goes in the repo):
 ```powershell
 dotnet run --project release/Ghost.Release -- keygen $env:APPDATA\GhostRelease      # ONCE. Back up update-signing.pem! Losing it means existing installs can never be updated again.
 # bump <Version> in src/Ghost.Manager/Ghost.Manager.csproj and APP_VERSION in ps4/ghost_library/Makefile, build the three files into dist\, then:
-dotnet run --project release/Ghost.Release -- manifest dist 1.3.2 "What's new" $env:APPDATA\GhostRelease\update-signing.pem
-gh release create v1.3.2 dist/update.json dist/update.sig dist/Ghost-Manager-Setup.exe dist/Ghost-Library.pkg   # never the Owner installer
+dotnet run --project release/Ghost.Release -- manifest dist 1.3.3 "What's new" $env:APPDATA\GhostRelease\update-signing.pem
+gh release create v1.3.3 dist/update.json dist/update.sig dist/Ghost-Manager-Setup.exe dist/Ghost-Library.pkg   # never the Owner installer
 # optional mirror: copy those same 5 files into <server DataDir>/updates/
 ```
 The GitHub source only works for people who can read the repository's releases, i.e. the repo (or a separate releases repo) must be **public**.

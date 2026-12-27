@@ -408,7 +408,7 @@ static bool loadMods() {
     g_sel = std::min(g_sel, std::max(0, (int)g_mods.size() - 1)); g_top = std::min(g_top, g_sel); g_status.clear(); return true;
 }
 
-static void refresh() { busy(L("Loading", "جاري التحميل"), L("Contacting server...", "الاتصال بالسيرفر...")); bool ok = loadMods(); g_screen = S_LIST; g_dirty = true; if (!ok) message(L("Server unreachable", "ما قدرت أتصل بالسيرفر"), {std::string(L("Could not load the library from ", "تعذّر تحميل المكتبة من ")) + server(), std::string(L("Check your connection or edit 'server=' in ", "تأكد من الاتصال أو عدّل 'server=' في ")) + settingsPath()}, DANGER); }
+static void refresh() { busy(L("Loading", "جاري التحميل"), L("Contacting server...", "الاتصال بالسيرفر...")); bool ok = loadMods(); g_screen = S_LIST; g_dirty = true; if (!ok) message(L("Server unreachable", "ما قدرت أتصل بالسيرفر"), {L("Could not load the library.", "تعذّر تحميل المكتبة."), L("Check your internet connection and try again.", "تأكد من اتصال الإنترنت وجرّب مرة ثانية.")}, DANGER); }
 
 // ---------- install ----------
 static void doInstall(bool force) {
@@ -607,7 +607,7 @@ int main() {
     for (size_t i = 0; i < g_serverPolicy.roots.size(); i++) if (g_serverPolicy.roots[i] == g_set.game.folder) g_folderIdx = (int)i;
     g_screen = g_set.game.done ? S_LIST : S_SETUP; g_dirty = true;
     if (netOk) { gl::UpdateInfo u; bool failed = false; if (fetchUpdate(u, failed)) forcedUpdate(u); }   // newer version => cannot continue; unreachable source => carry on
-    if (!metaOk) message(L("Server unreachable", "ما قدرت أتصل بالسيرفر"), {netOk ? std::string(L("Could not reach ", "ما قدرت أوصل لـ ")) + server() : std::string(L("Network could not start.", "الشبكة ما اشتغلت.")), std::string(L("Set 'server=' in ", "حدد 'server=' في ")) + settingsPath() + L(" (or rebuild with SERVER=...), then restart.", " (أو أعد البناء مع SERVER=...) وبعدها أعد التشغيل.")}, DANGER);
+    if (!metaOk) message(L("Server unreachable", "ما قدرت أتصل بالسيرفر"), {netOk ? std::string(L("Could not connect.", "ما قدرت أتصل.")) : std::string(L("Network could not start.", "الشبكة ما اشتغلت.")), L("Check your internet connection, then restart the app.", "تأكد من اتصال الإنترنت وبعدها أعد تشغيل التطبيق.")}, DANGER);
 
     int dirty = 2;
     for (;;) {
