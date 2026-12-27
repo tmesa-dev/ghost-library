@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
@@ -91,7 +91,7 @@ public class UploaderTests : IClassFixture<Srv>, IDisposable
         using (var z = System.IO.Compression.ZipFile.Open(f, System.IO.Compression.ZipArchiveMode.Create)) { using var w = new StreamWriter(z.CreateEntry("x/car.rpf").Open()); w.Write("data"); }
         var id = await new ChunkUploader(api, Path.Combine(tmp, "st5"), 64).UploadAsync(f);
         var r = await api.CreateMod(new { name = "ClientMod", description = "d", category = "cars", type = "addon", version = new { version = "1.0", region = "EU", gameVersion = "1.50", cusa = new[] { "CUSA00411" }, uploadId = id,
-            manifest = new { files = new[] { new { source = "x/car.rpf", target = "/data/orbx/gtav/dlc/car.rpf" } }, dlcName = "clientmod", dlcListPath = "/data/orbx/gtav/dlclist.xml" } } });
+            manifest = new { files = new[] { new { source = "x/car.rpf", target = "/data/orbx/gta/dlc/car.rpf" } }, dlcName = "clientmod", dlcListPath = "/data/orbx/gta/dlclist.xml" } } });
         Assert.Equal("review", r.GetProperty("status").GetString());
         Assert.Equal(1, (await api.MyMods("review")).GetArrayLength());
         Assert.Equal("paused" == "paused", true);
@@ -236,8 +236,8 @@ public class AgentAndGeminiTests : IDisposable
 
 public class AliasTests
 {
-    [Fact] public void GoStResolvesToServer() => Assert.Equal("http://localhost:5080", Ghost.Client.ServerAlias.Resolve("go-st"));
-    [Fact] public void AliasIsCaseInsensitiveAndTrimmed() => Assert.Equal("http://localhost:5080", Ghost.Client.ServerAlias.Resolve("  GO-ST "));
+    [Fact] public void GoStIsNotAServerShortcut() => Assert.Equal("http://go-st", Ghost.Client.ServerAlias.Resolve("go-st"));
+    [Fact] public void AddressIsTrimmed() => Assert.Equal("http://localhost:5080", Ghost.Client.ServerAlias.Resolve("  localhost:5080/ "));
     [Fact] public void CustomAliasWins() => Assert.Equal("https://ghost.example.com", Ghost.Client.ServerAlias.Resolve("go-st", new Dictionary<string, string> { ["go-st"] = "https://ghost.example.com/" }));
     [Fact] public void FullAddressesPassThrough() { Assert.Equal("https://x.y", Ghost.Client.ServerAlias.Resolve("https://x.y/")); Assert.Equal("http://10.0.0.5:5080", Ghost.Client.ServerAlias.Resolve("10.0.0.5:5080")); }
 }

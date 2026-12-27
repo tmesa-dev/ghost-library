@@ -1,12 +1,11 @@
-﻿namespace Ghost.Client;
+namespace Ghost.Client;
 
-/// <summary>Lets users type a short name (e.g. "go-st") instead of a full server address.</summary>
+/// <summary>Lets users type a short name instead of a full server address.</summary>
 public static class ServerAlias
 {
     public static readonly IReadOnlyDictionary<string, string> Defaults = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        // Point this at the real hosted Ghost server once one is deployed (editable in %APPDATA%\GhostManager\settings.json).
-        ["go-st"] = "http://localhost:5080",
+        // none built in: users can add their own in settings.json ("Aliases")
     };
 
     /// <summary>Returns the full URL for an alias, or the input itself (normalised) when it is already an address.</summary>

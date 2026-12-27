@@ -1,4 +1,4 @@
-﻿// Ghost Library for PS4 - 1080p framebuffer UI, DualShock 4 control.
+// Ghost Library for PS4 - 1080p framebuffer UI, DualShock 4 control.
 // UI + console glue only; all install/security logic lives in core.cpp (tested natively).
 #include <stdio.h>
 #include <string.h>
@@ -189,7 +189,7 @@ static void header(const std::string &right) {
     text(fL, 120, 68, L("GHOST LIBRARY", "قوست لايبرري"), TXT);
     int rw = tw(fS, right); text(fS, W - 60 - rw, 62, right, MUTED);
 }
-static void footer(const std::string &hints) { rect(0, 1000, W, 80, CARD); rect(0, 1000, W, 1, LINE); text(fS, 60, 1050, hints, MUTED); }
+static void footer(const std::string &hints) { rect(0, 1000, W, 80, CARD); rect(0, 1000, W, 1, LINE); text(fS, 60, 1040, hints, MUTED); std::string cr = L("Credits: Discord go-st", "حقوق: ديسكورد go-st"); text(fS, W - 60 - tw(fS, cr), 1068, cr, ACCENT); }
 
 static gl::Compat compatOf(const Mod &m) {
     gl::Compat c = gl::check_compat(g_set.game, m.region, m.gameVersion, m.cusa);

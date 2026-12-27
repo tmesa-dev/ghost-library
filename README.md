@@ -54,8 +54,8 @@ Releasing (owner only, signing key never goes in the repo):
 ```powershell
 dotnet run --project release/Ghost.Release -- keygen $env:APPDATA\GhostRelease      # ONCE. Back up update-signing.pem! Losing it means existing installs can never be updated again.
 # bump <Version> in src/Ghost.Manager/Ghost.Manager.csproj and APP_VERSION in ps4/ghost_library/Makefile, build the three files into dist\, then:
-dotnet run --project release/Ghost.Release -- manifest dist 1.3.1 "What's new" $env:APPDATA\GhostRelease\update-signing.pem
-gh release create v1.3.1 dist/update.json dist/update.sig dist/Ghost-Manager-Setup.exe dist/Ghost-Library.pkg   # never the Owner installer
+dotnet run --project release/Ghost.Release -- manifest dist 1.3.2 "What's new" $env:APPDATA\GhostRelease\update-signing.pem
+gh release create v1.3.2 dist/update.json dist/update.sig dist/Ghost-Manager-Setup.exe dist/Ghost-Library.pkg   # never the Owner installer
 # optional mirror: copy those same 5 files into <server DataDir>/updates/
 ```
 The GitHub source only works for people who can read the repository's releases, i.e. the repo (or a separate releases repo) must be **public**.
@@ -91,7 +91,7 @@ Lives in Ghost Manager (Windows). Gemini API key is stored with Windows DPAPI (c
 - NOT verified: the UI layout/text positions, DualShock input, `sceHttp` networking, file writes on the console. Expect to adjust things after the first real run. Logs go to `/data/ghost/ghost.log`.
 - UI is 1080p framebuffer: first-run GTA V setup (US/EU, CUSA, update, folder from the server's allowed roots), categories (L1/R1), type filter (Square), sort (Triangle), favorites (L3), detail page with compatibility block/warn, download with resume, SHA-256 verify, transactional install.
 - Latin/ASCII text only (no Arabic shaping on PS4). No text entry on PS4 v1, so login, ratings, comments and publishing are done in Ghost Manager.
-- The server address is baked in at build time and can be changed in `/data/ghost/settings.cfg` (`server=`). The `go-st` shortcut exists in Ghost Manager only.
+- The server address is baked in at build time and can be changed in `/data/ghost/settings.cfg` (`server=`). Credits: Discord `go-st` (shown in the apps; it is not a server address).
 - Downloads use plain HTTP unless your server has a valid TLS certificate; certificate errors are not ignored (an opt-in `GHOST_INSECURE_TLS` define exists for self-signed test servers only).
 
 Build it yourself (WSL Ubuntu + OpenOrbis in `/opt/OpenOrbis/OpenOrbis/PS4Toolchain`, libssl1.1 in `/opt/ssl11/root` for PkgTool):
