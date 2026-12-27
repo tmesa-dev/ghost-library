@@ -9,7 +9,7 @@
 #include <orbis/Sysmodule.h>
 
 #define HTTP_USER_AGENT "GhostLibrary/1.0 (PLAYSTATION 4)"
-#define NET_POOLSIZE (4 * 1024)
+#define NET_POOLSIZE (256 * 1024)   // the DNS resolver and sockets allocate from this pool; 4 KB was far too small
 
 namespace net {
 static int g_lastErr = 0;
