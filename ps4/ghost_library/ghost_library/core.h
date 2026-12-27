@@ -94,7 +94,7 @@ struct Settings {
     GameSetup game;
     std::string server;
     std::vector<long> favorites;
-    std::string lang = "en";               // "en" | "ar"
+    std::string lang = "ar";               // "en" | "ar"
     std::string updateSource = "server";   // "server" | "github" | "custom"
     std::string updateUrl;                 // base URL for "custom" (edit settings.cfg: update_url=...)
 };

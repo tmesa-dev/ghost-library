@@ -32,6 +32,8 @@ var requireApproval = !string.Equals(cfg["Ghost:RequireApproval"], "false", Stri
 long maxFile = long.Parse(cfg["Ghost:MaxFileBytes"] ?? (2L * 1024 * 1024 * 1024).ToString());
 
 builder.Services.AddSingleton(db).AddSingleton(tokens);
+builder.Services.AddSingleton<Ghost.Backend.IHelpAi>(_ => new Ghost.Backend.GeminiHelp(cfg["Ghost:GeminiKey"], cfg["Ghost:GeminiModel"] ?? "gemini-2.5-flash", new HttpClient { Timeout = TimeSpan.FromSeconds(25) }));
+builder.Services.AddSingleton(new Ghost.Backend.AiBudget(int.Parse(cfg["Ghost:AiDailyLimit"] ?? "300")));
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.MapInboundClaims = false;
@@ -45,6 +47,8 @@ builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = 429;
+    o.AddPolicy("ai", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "x",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = int.Parse(cfg["Ghost:AiRateLimit"] ?? "6"), Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "x",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = int.Parse(cfg["Ghost:AuthRateLimit"] ?? "30"), Window = TimeSpan.FromMinutes(1) }));
 });
@@ -93,6 +97,20 @@ app.MapPost("/auth/register", (RegisterReq r) =>
     Audit(id, "register", status);
     return Results.Ok(new { id, email, role, status });
 }).RequireRateLimiting("auth");
+
+// "Ask AI YoungBoy" from the PS4 app (no account on the console): rate limited per IP, capped per day, key stays on the server.
+app.MapPost("/ai/help", async (Ghost.Backend.HelpReq r, Ghost.Backend.IHelpAi ai, Ghost.Backend.AiBudget budget, CancellationToken ct) =>
+{
+    if (!ai.Configured) return Results.Json(new { error = "AI help is not set up on this server." }, statusCode: 503);
+    if (!budget.TryTake()) return Results.Json(new { error = "AI help is busy today. Try again tomorrow." }, statusCode: 429);
+    try
+    {
+        var reply = (await ai.AskAsync(Ghost.Backend.HelpPrompt.System(r.Lang), Ghost.Backend.HelpPrompt.Build(r), ct)).Trim();
+        if (reply.Length > 1400) reply = reply[..1400];
+        return Results.Ok(new { reply });
+    }
+    catch (Exception) { return Results.Json(new { error = "AI help could not answer right now." }, statusCode: 502); }
+}).RequireRateLimiting("ai");
 
 // Publishers do not make accounts: they type the owner's shared access password and a display name. The server mints a private device
 // credential (returned once) and the request waits as "pending" until the owner approves it. Login with the credential then behaves like any account.

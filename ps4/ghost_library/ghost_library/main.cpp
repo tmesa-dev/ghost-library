@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include <math.h>
+#include <orbis/AudioOut.h>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
 #include <orbis/libkernel.h>
@@ -40,14 +42,16 @@ static const char *FONT_LAT = "/app0/assets/fonts/NotoSans-Regular.ttf", *FONT_L
 static const char *FONT_ARA = "/app0/assets/fonts/NotoSansArabic-Regular.ttf", *FONT_ARA_B = "/app0/assets/fonts/NotoSansArabic-Bold.ttf";
 
 // ---------- theme ----------
-static const Color BG = {13, 13, 19}, CARD = {23, 23, 34}, FIELD = {31, 31, 46}, LINE = {43, 43, 63}, TXT = {236, 236, 246}, MUTED = {142, 142, 168},
-                   ACCENT = {124, 92, 255}, DANGER = {229, 72, 77}, OK = {72, 199, 142}, WARN = {232, 184, 79};
+static const Color BG = {9, 8, 18}, CARD = {22, 20, 38}, FIELD = {36, 31, 62}, LINE = {58, 50, 96}, TXT = {240, 238, 250}, MUTED = {150, 145, 182},
+                   ACCENT = {139, 92, 255}, GOLD = {255, 200, 76}, DANGER = {240, 76, 86}, OK = {76, 214, 150}, WARN = {244, 190, 80}, PINK = {240, 96, 170};
+static const int SB_W = 380, CW = W - SB_W;   // right-hand menu (physically on the right in English and in Arabic)
 
 // ---------- globals ----------
 static Scene2D *scene;
 struct Font { FT_Face lat = nullptr, ara = nullptr; };
 static Font fS, fM, fL;
-static bool g_mir = false;   // Arabic UI: the whole screen is mirrored (right-to-left)
+static bool g_mir = false;
+static int g_ox = 0;   // logical x offset of the area being drawn (content vs side menu)   // Arabic UI: the whole screen is mirrored (right-to-left)
 static const char *L(const char *en, const char *ar) { return g_mir ? ar : en; }
 static int frameID = 0;
 static gl::Settings g_set;
@@ -66,6 +70,7 @@ static void logLine(const std::string &s) {
 // ---------- drawing helpers ----------
 static std::string clean(const std::string &s) { std::string o = s; for (char &c : o) if ((unsigned char)c < 0x20) c = ' '; return o; }
 static void rect(int x, int y, int w, int h, Color c) {
+    x += g_ox;
     if (x < 0) { w += x; x = 0; } if (y < 0) { h += y; y = 0; }
     if (x + w > W) w = W - x; if (y + h > H) h = H - y;
     if (w <= 0 || h <= 0) return;
@@ -73,9 +78,67 @@ static void rect(int x, int y, int w, int h, Color c) {
     scene->DrawRectangle(x, y, w, h, c);
 }
 static void frame(int x, int y, int w, int h, int t, Color c) { rect(x, y, w, t, c); rect(x, y + h - t, w, t, c); rect(x, y, t, h, c); rect(x + w - t, y, t, h, c); }
+static uint32_t *fbp() { return (uint32_t *)scene->frameBuffers[scene->activeFrameBufferIdx]; }
+static void rectA(int x, int y, int w, int h, Color c, int a) {   // alpha blended
+    x += g_ox;
+    if (x < 0) { w += x; x = 0; } if (y < 0) { h += y; y = 0; }
+    if (x + w > W) w = W - x; if (y + h > H) h = H - y;
+    if (w <= 0 || h <= 0 || a <= 0) return;
+    if (g_mir) x = W - x - w;
+    uint32_t *fb = fbp();
+    for (int j = y; j < y + h; j++) {
+        uint32_t *q = fb + (long)j * W + x;
+        for (int i = 0; i < w; i++) {
+            uint32_t o = q[i]; int r = (o >> 16) & 255, g = (o >> 8) & 255, b = o & 255;
+            r += ((int)c.r - r) * a / 255; g += ((int)c.g - g) * a / 255; b += ((int)c.b - b) * a / 255;
+            q[i] = 0x80000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+        }
+    }
+}
+static void rrect(int x, int y, int w, int h, Color c, int a, int r = 10) {   // rounded, alpha blended
+    if (r * 2 > h) r = h / 2; if (r * 2 > w) r = w / 2; if (r < 1) { rectA(x, y, w, h, c, a); return; }
+    for (int i = 0; i < r; i++) { int in = r - (int)sqrtf((float)(r * r - (r - i) * (r - i))); rectA(x + in, y + i, w - 2 * in, 1, c, a); rectA(x + in, y + h - 1 - i, w - 2 * in, 1, c, a); }
+    rectA(x, y + r, w, h - 2 * r, c, a);
+}
+static void glow(int x, int y, int w, int h, Color c) { for (int i = 1; i <= 7; i++) { int a = 80 - i * 10; rectA(x - i, y - i, w + 2 * i, 1, c, a); rectA(x - i, y + h + i - 1, w + 2 * i, 1, c, a); rectA(x - i, y - i, 1, h + 2 * i, c, a); rectA(x + w + i - 1, y - i, 1, h + 2 * i, c, a); } }
+static void panel(int x, int y, int w, int h, Color c = CARD) { rrect(x, y, w, h, c, 228, 16); rectA(x + 16, y, w - 32, 3, ACCENT, 230); }
+static void gradBar(int x, int y, int w, int h, double pct) {
+    if (pct < 0) pct = 0; if (pct > 1) pct = 1;
+    rrect(x, y, w, h, FIELD, 255, h / 2); int fw = (int)(w * pct);
+    for (int i = 0; i < fw; i++) { double t = (double)i / w; Color c = {(uint8_t)(ACCENT.r + (GOLD.r - ACCENT.r) * t), (uint8_t)(ACCENT.g + (GOLD.g - ACCENT.g) * t), (uint8_t)(ACCENT.b + (GOLD.b - ACCENT.b) * t)}; rect(x + i, y, 1, h, c); }
+}
+
+// ---- background (rendered once), logo (raw RGB 128x128 from assets/img/logo.raw) ----
+static std::vector<uint32_t> g_bg;
+static void buildBg() {
+    g_bg.assign((size_t)W * H, 0);
+    for (int y = 0; y < H; y++) {
+        float t = (float)y / H;
+        for (int x = 0; x < W; x++) {
+            float r = 8 + 22 * t, g = 7 + 7 * t, b = 18 + 38 * t;
+            float dx = x - W * 0.80f, dy = y - H * 0.10f, d2 = (dx * dx + dy * dy) / (820.0f * 820.0f); if (d2 < 1) { float k = (1 - d2) * (1 - d2); r += 70 * k; g += 34 * k; b += 130 * k; }
+            dx = x - W * 0.06f; dy = y - H * 0.98f; d2 = (dx * dx + dy * dy) / (640.0f * 640.0f); if (d2 < 1) { float k = (1 - d2) * (1 - d2); r += 62 * k; g += 40 * k; b += 4 * k; }
+            float vx = (x - W * 0.5f) / (W * 0.5f), vy = (y - H * 0.5f) / (H * 0.5f), v = 1.0f - 0.28f * (vx * vx + vy * vy) * 0.6f; r *= v; g *= v; b *= v;
+            g_bg[(size_t)y * W + x] = 0x80000000u | ((uint32_t)(r > 255 ? 255 : r) << 16) | ((uint32_t)(g > 255 ? 255 : g) << 8) | (uint32_t)(b > 255 ? 255 : b);
+        }
+    }
+}
+static std::vector<uint8_t> g_logo;
+static void loadLogo() { FILE *f = fopen("/app0/assets/fonts/logo.raw", "rb"); if (!f) return; g_logo.resize(128 * 128 * 3); if (fread(g_logo.data(), 1, g_logo.size(), f) != g_logo.size()) g_logo.clear(); fclose(f); }
+static void drawLogo(int x, int y, int size) {   // round, with a gold ring
+    int px0 = x + g_ox; if (g_mir) px0 = W - px0 - size; float rr = size / 2.0f; uint32_t *fb = fbp();
+    for (int j = 0; j < size; j++) for (int i = 0; i < size; i++) {
+        float dx = i - rr + 0.5f, dy = j - rr + 0.5f, d = sqrtf(dx * dx + dy * dy); if (d > rr) continue;
+        int px = px0 + i, py = y + j; if (px < 0 || px >= W || py < 0 || py >= H) continue;
+        uint8_t cr = (uint8_t)ACCENT.r, cg = (uint8_t)ACCENT.g, cb = (uint8_t)ACCENT.b;
+        if (!g_logo.empty()) { int sx = i * 128 / size, sy = j * 128 / size; const uint8_t *q = &g_logo[((size_t)sy * 128 + sx) * 3]; cr = q[0]; cg = q[1]; cb = q[2]; }
+        if (d > rr - 3.5f) { cr = GOLD.r; cg = GOLD.g; cb = GOLD.b; }
+        fb[(long)py * W + px] = 0x80000000u | ((uint32_t)cr << 16) | ((uint32_t)cg << 8) | cb;
+    }
+}
 
 // ---- text: UTF-8 -> Arabic shaping + bidi (core.cpp) -> per-glyph anti-aliased blending ----
-static std::u32string visual(const std::string &s) { return gl::bidi_visual(gl::utf8_decode(clean(s)), g_mir); }
+static std::u32string visual(const std::string &s) { std::u32string u = gl::utf8_decode(clean(s)); return gl::bidi_visual(u, g_mir && gl::has_arabic(u)); }   // a pure-English line keeps normal punctuation even in the Arabic UI
 static FT_Face faceFor(const Font &f, char32_t c) {
     bool arab = c >= 0x0600 && c <= 0xFEFF && !(c >= 0x2000 && c < 0x2100);
     FT_Face a = arab ? f.ara : f.lat, b = arab ? f.lat : f.ara;
@@ -93,7 +156,7 @@ static uint8_t g_gamma[256];
 static void initGamma() { for (int i = 0; i < 256; i++) { double a = i / 255.0; g_gamma[i] = (uint8_t)(255.0 * (a * (2.0 - a) * 0.35 + a * 0.65) + 0.5); } }   // slight boost: light text on dark looks thin otherwise
 static void text(const Font &f, int x, int base, const std::string &s, Color c) {
     std::u32string v = visual(s);
-    int x0 = g_mir ? W - x - twv(f, v) : x;
+    x += g_ox; int x0 = g_mir ? W - x - twv(f, v) : x;
     long pen = (long)x0 << 6;
     uint32_t *fbuf = (uint32_t *)scene->frameBuffers[scene->activeFrameBufferIdx];
     for (char32_t ch : v) {
@@ -141,7 +204,7 @@ static std::string catName(const std::string &c) {
     return pretty(c);
 }
 static std::string typeName(const std::string &t) {
-    if (g_mir) { if (t == "all") return "الكل"; if (t == "addon") return "إضافة (DLC)"; if (t == "replace") return "استبدال"; if (t == "normal") return "عادي"; if (t == "menu") return "قائمة"; }
+    if (g_mir) { if (t == "all") return "الكل"; if (t == "addon") return "إضافة DLC"; if (t == "replace") return "استبدال"; if (t == "normal") return "عادي"; if (t == "menu") return "قائمة"; }
     return pretty(t);
 }
 
@@ -184,12 +247,22 @@ static void toggleFav(long id) {
 
 // ---------- screens: drawing ----------
 static void header(const std::string &right) {
-    rect(0, 0, W, 96, CARD); rect(0, 95, W, 1, LINE);
-    rect(60, 28, 40, 40, ACCENT); rect(70, 38, 6, 12, BG); rect(84, 38, 6, 12, BG);
-    text(fL, 120, 68, L("GHOST LIBRARY", "قوست لايبرري"), TXT);
-    int rw = tw(fS, right); text(fS, W - 60 - rw, 62, right, MUTED);
+    int keep = g_ox; g_ox = 0;
+    rectA(0, 0, W, 110, {4, 3, 10}, 195); rectA(0, 108, W, 2, ACCENT, 210);
+    drawLogo(56, 14, 82);
+    text(fL, 160, 72, L("GHOST LIBRARY", "قوست لايبرري"), TXT);
+    int rw = tw(fS, right); text(fS, W - 60 - rw, 66, right, MUTED);
+    g_ox = keep;
 }
-static void footer(const std::string &hints) { rect(0, 1000, W, 80, CARD); rect(0, 1000, W, 1, LINE); text(fS, 60, 1040, hints, MUTED); std::string cr = L("Credits: Discord go-st", "حقوق: ديسكورد go-st"); text(fS, W - 60 - tw(fS, cr), 1068, cr, ACCENT); }
+static void footer(const std::string &hints) {
+    int keep = g_ox; g_ox = 0;
+    rectA(0, 1008, W, 72, {4, 3, 10}, 205); rectA(0, 1008, W, 2, ACCENT, 160);
+    std::string cr = L("Credits: Discord go-st", "حقوق: ديسكورد go-st"); int cw = tw(fS, cr);
+    text(fS, 60, 1052, fit(fS, hints, W - 160 - cw), MUTED); text(fS, W - 60 - cw, 1052, cr, GOLD);
+    g_ox = keep;
+}
+static Color typeColor(const std::string &t) { if (t == "addon") return ACCENT; if (t == "replace") return GOLD; if (t == "menu") return PINK; return OK; }
+static int chip(int x, int y, const std::string &s, Color c) { int w = tw(fS, s) + 32; rrect(x, y, w, 40, c, 80, 20); text(fS, x + 16, y + 28, s, TXT); return w + 10; }
 
 static gl::Compat compatOf(const Mod &m) {
     gl::Compat c = gl::check_compat(g_set.game, m.region, m.gameVersion, m.cusa);
@@ -204,48 +277,89 @@ static gl::Compat compatOf(const Mod &m) {
 }
 static Color compatColor(gl::CompatLevel l) { return l == gl::CompatOk ? OK : l == gl::CompatWarn ? WARN : DANGER; }
 
+static int g_focus = 0, g_sbSel = 0, g_sbTop = 0;   // 0 = mod list, 1 = side menu
+struct SbItem { std::string label; int kind; int idx; Color col; };   // kind: 0 category, 1 type, 2 sort, 3 setup, 4 language
+static std::vector<SbItem> sbItems() {
+    static const Color pal[] = {ACCENT, PINK, GOLD, OK, {90, 170, 255}, {255, 140, 80}};
+    std::vector<SbItem> v;
+    for (size_t i = 0; i < g_cats.size(); i++) v.push_back({catName(g_cats[i]), 0, (int)i, pal[i % 6]});
+    v.push_back({std::string(L("Type: ", "النوع: ")) + typeName(kTypes[g_typeIdx]), 1, 0, ACCENT});
+    v.push_back({std::string(L("Sort: ", "الترتيب: ")) + (g_mir ? kSortLabelAr[g_sortIdx] : kSortLabel[g_sortIdx]), 2, 0, GOLD});
+    v.push_back({L("Settings", "الإعدادات"), 3, 0, MUTED});
+    v.push_back({g_mir ? "English" : "العربية", 4, 0, OK});
+    return v;
+}
+static void drawSidebar() {
+    int keep = g_ox; g_ox = g_mir ? 0 : CW;
+    rectA(0, 110, SB_W, 898, {5, 4, 11}, 185); rectA(g_mir ? SB_W - 2 : 0, 110, 2, 898, ACCENT, 170);
+    text(fS, 34, 158, L("MENU", "القائمة"), GOLD);
+    std::vector<SbItem> it = sbItems(); const int vis = 14, h = 56;
+    if (g_sbSel < g_sbTop) g_sbTop = g_sbSel; if (g_sbSel >= g_sbTop + vis) g_sbTop = g_sbSel - vis + 1; if (g_sbTop < 0) g_sbTop = 0;
+    for (int i = 0; i < vis && g_sbTop + i < (int)it.size(); i++) {
+        const SbItem &e = it[g_sbTop + i]; int y = 178 + i * h; bool cur = e.kind == 0 && e.idx == g_catIdx, sel = g_focus == 1 && g_sbTop + i == g_sbSel;
+        if (i > 0 && e.kind != 0 && it[g_sbTop + i - 1].kind == 0) rectA(30, y - 5, SB_W - 60, 2, LINE, 255);
+        if (sel) { rrect(14, y, SB_W - 28, h - 8, GOLD, 50, 14); glow(14, y, SB_W - 28, h - 8, GOLD); }
+        else if (cur) rrect(14, y, SB_W - 28, h - 8, ACCENT, 70, 14);
+        rrect(34, y + 9, 30, 30, e.col, 255, 9);
+        text(fM, 82, y + 35, fit(fM, e.label, SB_W - 82 - 24), sel ? GOLD : TXT);
+    }
+    g_ox = keep;
+}
+
+static void coverArt(int x, int y, int w, int h, const Mod &m) {   // generated "cover": type-colored gradient + the mod's initials
+    Color c = typeColor(m.type);
+    for (int i = 0; i < h; i += 4) { double t = (double)i / h; rectA(x, y + i, w, 4, c, (int)(150 - 120 * t)); }
+    std::string ini; for (char32_t ch : gl::utf8_decode(m.name)) { ini += gl::utf8_encode(std::u32string(1, ch)); if (ini.size() >= 2) break; }
+    int iw = tw(fL, ini); text(fL, x + (w - iw) / 2, y + h / 2 + 20, ini, TXT);
+}
+
 static void drawList() {
-    header(g_status.empty() ? std::string("GTA V  |  ") + g_set.game.region + "  " + g_set.game.cusa + "  v" + g_set.game.gameVersion : g_status);
+    g_ox = 0; header(g_status.empty() ? std::string("GTA V  |  ") + g_set.game.region + "  " + g_set.game.cusa + "  v" + g_set.game.gameVersion : g_status);
+    drawSidebar();
+    g_ox = g_mir ? SB_W : 0;
     std::string cat = g_cats[g_catIdx];
-    text(fM, 60, 146, g_mir ? "L1  >   " + catName(cat) + "   <  R1" : "< L1   " + catName(cat) + "   R1 >", ACCENT);
-    text(fS, 700, 144, g_mir ? "النوع: " + typeName(kTypes[g_typeIdx]) + "     الترتيب: " + kSortLabelAr[g_sortIdx] + "     " + std::to_string(g_mods.size()) + " مود" : std::string("Type: ") + pretty(kTypes[g_typeIdx]) + "     Sort: " + kSortLabel[g_sortIdx] + "     " + std::to_string(g_mods.size()) + " mods", MUTED);
-    const int rowH = 88, rows = 9, x = 60, w = 1100, y0 = 176;
-    if (g_mods.empty()) text(fM, x + 20, y0 + 60, L("No mods here.", "ما فيه مودات هنا."), MUTED);
+    text(fL, 50, 182, catName(cat), TXT);
+    std::string cnt = std::to_string(g_mods.size()) + (g_mir ? " مود" : " mods"); text(fS, 950 - tw(fS, cnt), 176, cnt, MUTED);
+    const int rowH = 84, rows = 9, x = 50, w = 900, y0 = 208;
+    if (g_mods.empty()) { panel(x, y0, w, 200); text(fM, x + 40, y0 + 110, L("No mods here.", "ما فيه مودات هنا."), MUTED); }
     for (int i = 0; i < rows && g_top + i < (int)g_mods.size(); i++) {
-        const Mod &m = g_mods[g_top + i]; bool sel = g_top + i == g_sel; int y = y0 + i * rowH;
-        rect(x, y, w, rowH - 8, sel ? FIELD : CARD); if (sel) { frame(x, y, w, rowH - 8, 3, ACCENT); }
-        text(fM, x + 24, y + 38, fit(fM, m.name, 620), TXT);
+        const Mod &m = g_mods[g_top + i]; bool sel = g_top + i == g_sel && g_focus == 0; bool cur = g_top + i == g_sel; int y = y0 + i * rowH, rh = rowH - 8;
+        rrect(x, y, w, rh, sel ? FIELD : CARD, sel ? 245 : 190, 14);
+        if (sel) { glow(x, y, w, rh, GOLD); rectA(x, y + 8, 6, rh - 16, GOLD, 255); } else if (cur) rectA(x, y + 8, 4, rh - 16, ACCENT, 220);
+        Color tc = typeColor(m.type); rrect(x + 18, y + 8, 60, 60, tc, 200, 14);
+        std::string ini = gl::utf8_encode(gl::utf8_decode(m.name).substr(0, 1)); text(fM, x + 18 + (60 - tw(fM, ini)) / 2, y + 50, ini, TXT);
+        text(fM, x + 96, y + 36, fit(fM, m.name, 520), sel ? GOLD : TXT);
         std::string tags = typeName(m.type) + "  |  " + m.publisher + "  |  v" + m.version + "  |  " + sizeStr(m.size);
-        text(fS, x + 24, y + 68, fit(fS, tags, 700), MUTED);
-        std::string right = std::to_string(m.downloads) + (g_mir ? " تحميل   " : " dl   ") + (m.ratingCount ? std::to_string((int)(m.rating * 10) / 10) + "." + std::to_string((int)(m.rating * 10) % 10) : std::string("-")) + " *";
-        text(fS, x + w - 24 - tw(fS, right), y + 38, right, TXT);
-        std::string flags; if (isInstalled(m.id)) flags += L("INSTALLED  ", "مثبّت  "); if (isFav(m.id)) flags += L("FAV", "مفضلة");
-        text(fS, x + w - 24 - tw(fS, flags), y + 68, flags, OK);
+        text(fS, x + 96, y + 64, fit(fS, tags, 560), MUTED);
+        std::string right = std::to_string(m.downloads) + (g_mir ? " تحميل" : " dl"); text(fS, x + w - 24 - tw(fS, right), y + 34, right, TXT);
+        std::string rt = m.ratingCount ? std::to_string((int)(m.rating * 10) / 10) + "." + std::to_string((int)(m.rating * 10) % 10) + "/5" : std::string("-");
+        std::string flags = (isInstalled(m.id) ? std::string(L("INSTALLED ", "مثبّت ")) : std::string()) + (isFav(m.id) ? L("FAV ", "مفضلة ") : "") + rt;
+        text(fS, x + w - 24 - tw(fS, flags), y + 64, flags, isInstalled(m.id) ? OK : MUTED);
     }
-    // preview
-    rect(1200, 176, 660, 792, CARD);
+    // preview card
+    const int px = 980, pw = 510; panel(px, 208, pw, 756);
     if (!g_mods.empty()) {
-        const Mod &m = g_mods[g_sel]; int y = 226;
-        for (auto &l : wrap(fM, m.name, 600)) { text(fM, 1230, y, l, TXT); y += 44; }
-        text(fS, 1230, y, std::string(L("by ", "بواسطة ")) + m.publisher + "   v" + m.version, MUTED); y += 40;
-        text(fS, 1230, y, std::string(L("Game ", "اللعبة ")) + m.gameVersion + " / " + m.region, MUTED); y += 34;
-        std::string cu; for (auto &c : m.cusa) cu += (cu.empty() ? "" : ", ") + c; text(fS, 1230, y, fit(fS, "CUSA " + cu, 600), MUTED); y += 46;
+        const Mod &m = g_mods[g_sel]; coverArt(px + 14, 224, pw - 28, 190, m);
+        int y = 458; for (auto &l : wrap(fM, m.name, pw - 50)) { text(fM, px + 26, y, l, TXT); y += 42; if (y > 540) break; }
+        text(fS, px + 26, y, std::string(L("by ", "بواسطة ")) + m.publisher + "   v" + m.version, MUTED); y += 46;
+        int cx = px + 26; cx += chip(cx, y - 28, typeName(m.type), typeColor(m.type)); chip(cx, y - 28, m.region + "  " + m.gameVersion, ACCENT); y += 38;
         gl::Compat c = compatOf(m);
-        for (auto &l : wrap(fS, c.message, 600)) { text(fS, 1230, y, l, compatColor(c.level)); y += 36; }
-        y += 14; int n = 0; for (auto &l : wrap(fS, m.desc, 600)) { if (n++ >= 9) break; text(fS, 1230, y, l, TXT); y += 32; }
+        for (auto &l : wrap(fS, c.message, pw - 50)) { text(fS, px + 26, y, l, compatColor(c.level)); y += 34; }
+        y += 10; int n = 0; for (auto &l : wrap(fS, m.desc, pw - 50)) { if (n++ >= 6 || y > 940) break; text(fS, px + 26, y, l, TXT); y += 32; }
     }
-    footer(L("Up/Down: select    X: open    L1/R1: category    Square: type    Triangle: sort    L3: favorite    R2: refresh    R3: العربية    OPTIONS: setup",
-           "فوق/تحت: اختيار    X: فتح    L1/R1: القسم    مربع: النوع    مثلث: الترتيب    L3: مفضلة    R2: تحديث    R3: English    OPTIONS: الإعدادات"));
+    footer(g_focus == 1 ? L("Up/Down: choose    X: open    Left / Circle: back to the list    R3: language", "فوق/تحت: اختيار    X: فتح    يسار / دائرة: رجوع للمودات    R3: English")
+                        : L("Up/Down: select    X: open    Right: menu    L1/R1: category    Square: type    Triangle: sort    L3: favorite    R2: refresh    OPTIONS: setup",
+                            "فوق/تحت: اختيار    X: فتح    يمين: القائمة    L1/R1: القسم    مربع: النوع    مثلث: الترتيب    L3: مفضلة    R2: تحديث    OPTIONS: الإعدادات"));
 }
 
 static void drawDetail() {
     const Mod &m = g_cur; header(L("Mod details", "تفاصيل المود"));
-    rect(60, 130, 1800, 840, CARD);
+    panel(60, 130, 1800, 840);
     int y = 190; for (auto &l : wrap(fL, m.name, 1700)) { text(fL, 100, y, l, TXT); y += 64; }
     text(fS, 100, y, std::string(L("by ", "بواسطة ")) + m.publisher + "     " + typeName(m.type) + "     " + catName(m.category) + "     " + L("version ", "الإصدار ") + m.version, MUTED); y += 44;
     std::string cu; for (auto &c : m.cusa) cu += (cu.empty() ? "" : ", ") + c;
     text(fS, 100, y, std::string(L("Game update ", "تحديث اللعبة ")) + m.gameVersion + " / " + m.region + "     CUSA " + cu, MUTED); y += 38;
-    text(fS, 100, y, sizeStr(m.size) + "     " + std::to_string(m.downloads) + L(" downloads     rating ", " تحميل     التقييم ") + (m.ratingCount ? std::to_string(m.rating).substr(0, 3) : std::string("-")) + " (" + std::to_string(m.ratingCount) + ")", MUTED); y += 54;
+    text(fS, 100, y, sizeStr(m.size) + "     " + std::to_string(m.downloads) + L(" downloads     rating ", " تحميل     التقييم ") + (m.ratingCount ? std::to_string(m.rating).substr(0, 3) + "/5  -  " + std::to_string(m.ratingCount) + L(" votes", " تقييم") : std::string("-")), MUTED); y += 54;
     gl::Compat c = compatOf(m);
     rect(100, y - 30, 1720, 44, FIELD); text(fS, 116, y, c.message, compatColor(c.level)); y += 56;
     if (isInstalled(m.id)) { text(fS, 100, y, L("Installed on this console. Pressing X re-installs / updates it.", "مثبّت على جهازك. ضغط X يعيد التثبيت / يحدّثه."), OK); y += 44; }
@@ -261,7 +375,7 @@ static void drawDetail() {
 
 static void drawSetup() {
     header(L("First-time setup", "الإعداد الأول"));
-    rect(360, 130, 1200, 840, CARD);
+    panel(360, 130, 1200, 840);
     text(fL, 400, 205, L("GTA V setup", "إعداد GTA V"), TXT);
     text(fS, 400, 250, L("Mods are checked against this. Incompatible mods are blocked with a warning.", "المودات تتحقق من هذي البيانات، والمود غير المتوافق ينمنع مع تحذير."), MUTED);
     std::string folder = g_serverPolicy.roots.empty() ? g_set.game.folder : g_serverPolicy.roots[g_folderIdx % g_serverPolicy.roots.size()];
@@ -286,39 +400,44 @@ static void drawSetup() {
 
 static void drawBusy() {
     header(g_busyTitle);
-    rect(360, 340, 1200, 340, CARD);
+    panel(360, 340, 1200, 390);
     text(fL, 400, 430, g_busyTitle, TXT); text(fM, 400, 500, g_busyStage, MUTED);
-    rect(400, 560, 1120, 24, FIELD);
-    if (g_busyTotal > 0) rect(400, 560, (int)(1120.0 * (double)std::min(g_busyDone, g_busyTotal) / (double)g_busyTotal), 24, ACCENT);
+    gradBar(400, 560, 1120, 24, g_busyTotal > 0 ? (double)std::min(g_busyDone, g_busyTotal) / (double)g_busyTotal : 0.0);
+    drawLogo(1380, 372, 130);
     char t[96]; if (g_busyTotal > 0) snprintf(t, sizeof t, "%s / %s  (%d%%)", sizeStr((long long)g_busyDone).c_str(), sizeStr((long long)g_busyTotal).c_str(), (int)(100.0 * g_busyDone / g_busyTotal)); else t[0] = 0;
     text(fS, 400, 625, t, MUTED); text(fS, 400, 660, L("Please keep the console on.", "لا تطفّي الجهاز."), MUTED);
 }
 
 static void drawUpdate() {
-    header(L("Update required", "التحديث مطلوب"));
-    rect(260, 150, 1400, 800, CARD); frame(260, 150, 1400, 800, 4, WARN);
+    header(L("Update available", "تحديث متوفر"));
+    panel(260, 150, 1400, 800); frame(260, 150, 1400, 800, 4, WARN);
     text(fL, 310, 240, L("A new version is out", "فيه نسخة جديدة"), WARN);
     text(fM, 310, 310, std::string(L("Installed v", "المثبّتة v")) + GHOST_APP_VERSION + (g_mir ? "   >-   الجديدة v" : "   ->   new v") + g_upd.version + "   (" + sizeStr((long long)g_upd.size) + ")", TXT);
     std::string src = g_set.updateSource == "github" ? "GitHub" : g_set.updateSource == "custom" ? L("Custom URL", "رابط مخصص") : L("Ghost server", "سيرفر قوست");
-    text(fS, 310, 356, std::string(L("Source: ", "المصدر: ")) + src + L("     You must install this version to keep using Ghost Library.", "     لازم تثبّت هذي النسخة عشان تكمل استخدام قوست لايبرري."), MUTED);
+    text(fS, 310, 356, std::string(L("Source: ", "المصدر: ")) + src + L("     A newer version is available. You can update now or ignore it.", "     فيه نسخة أحدث. تقدر تحدّث الحين أو تتجاهل."), MUTED);
     int y = 410; for (auto &l : wrap(fS, g_upd.notes, 1280)) { if (y > 600) break; text(fS, 310, y, l, TXT); y += 32; }
     if (g_busyTotal > 0 && g_screen == S_UPDATE && g_busyDone > 0) {
-        rect(310, 650, 1280, 22, FIELD); rect(310, 650, (int)(1280.0 * (double)std::min(g_busyDone, g_busyTotal) / (double)g_busyTotal), 22, ACCENT);
+        gradBar(310, 650, 1280, 22, (double)std::min(g_busyDone, g_busyTotal) / (double)g_busyTotal);
         text(fS, 310, 705, sizeStr((long long)g_busyDone) + " / " + sizeStr((long long)g_busyTotal), MUTED);
     }
     y = 750; for (auto &l : wrap(fS, g_updMsg, 1280)) { text(fS, 310, y, l, g_updFailedStatus ? DANGER : OK); y += 32; }
-    text(fM, 310, 900, L("X: download and verify        Triangle: change update source", "X: تحميل وتحقق        مثلث: تغيير مصدر التحديث"), ACCENT);
+    text(fM, 310, 900, L("X: download and verify     Circle: ignore     Triangle: change source", "X: تحميل وتحقق     دائرة: تجاهل     مثلث: تغيير المصدر"), ACCENT);
 }
 
+static bool g_dlgAi = false;   // show the AI YoungBoy avatar
 static void drawDialog() {
-    rect(260, 200, 1400, 680, CARD); frame(260, 200, 1400, 680, 4, g_dlgColor);
-    text(fL, 310, 290, g_dlgTitle, g_dlgColor);
-    int y = 350; for (auto &l : g_dlgLines) { if (y > 800) break; for (auto &w : wrap(fS, l, 1300)) { text(fS, 310, y, w, TXT); y += 34; if (y > 800) break; } }
+    int keep = g_ox; g_ox = 0;
+    rectA(0, 0, W, H, {0, 0, 0}, 150);
+    rrect(260, 200, 1400, 680, CARD, 255, 16); panel(260, 200, 1400, 680); frame(260, 200, 1400, 680, 4, g_dlgColor);
+    int tx = 310; if (g_dlgAi) { drawLogo(310, 250, 150); tx = 500; }
+    text(fL, tx, 290, g_dlgTitle, g_dlgColor);
+    int y = 350; for (auto &l : g_dlgLines) { if (y > 800) break; for (auto &w : wrap(fS, l, 1300 - (tx - 310))) { text(fS, tx, y, w, TXT); y += 34; if (y > 800) break; } }
     text(fM, 310, 850, g_dlgConfirm ? L("X: yes        Circle: no", "X: نعم        دائرة: لا") : "X: OK", ACCENT);
+    g_ox = keep;
 }
 
 static void draw() {
-    scene->FrameBufferFill(BG);
+    g_ox = 0; if (g_bg.size() == (size_t)W * H) memcpy(fbp(), g_bg.data(), g_bg.size() * 4); else scene->FrameBufferFill(BG);
     switch (g_screen) {
         case S_LIST: drawList(); break;
         case S_DETAIL: drawDetail(); break;
@@ -329,6 +448,39 @@ static void draw() {
     }
 }
 static void present() { draw(); scene->SubmitFlip(frameID); scene->FrameWait(frameID); scene->FrameBufferSwap(); frameID++; }
+
+// ---------- sound (synthesised in code) ----------
+enum Sfx { SFX_TICK, SFX_OK, SFX_BACK, SFX_ERR, SFX_DONE, SFX_WARN };
+static int g_au = -1; static std::vector<int16_t> g_snd; static size_t g_sndPos = 0;
+static void addTone(std::vector<int16_t> &v, double f0, double f1, int ms, double vol, int delayMs = 0) {
+    size_t n = (size_t)(48 * ms), d = (size_t)(48 * delayMs); if (v.size() < d + n) v.resize(d + n, 0); double ph = 0;
+    for (size_t i = 0; i < n; i++) {
+        double t = (double)i / n, f = f0 + (f1 - f0) * t; ph += 2 * M_PI * f / 48000.0;
+        double env = (1 - t) * (1 - t) * (i < 48 ? i / 48.0 : 1.0), sm = (sin(ph) + 0.35 * sin(2 * ph) + 0.12 * sin(3 * ph)) * env * vol * 8000;
+        int o = v[d + i] + (int)sm; v[d + i] = (int16_t)(o > 30000 ? 30000 : o < -30000 ? -30000 : o);
+    }
+}
+static void sfx(Sfx k) {
+    if (g_au < 0) return; std::vector<int16_t> v;
+    switch (k) {
+        case SFX_TICK: addTone(v, 1500, 1100, 28, 0.55); break;
+        case SFX_OK: addTone(v, 700, 900, 70, 0.8); addTone(v, 1050, 1400, 90, 0.7, 55); break;
+        case SFX_BACK: addTone(v, 700, 420, 110, 0.8); break;
+        case SFX_ERR: addTone(v, 220, 160, 170, 0.9); addTone(v, 190, 130, 220, 0.9, 150); break;
+        case SFX_DONE: addTone(v, 523, 523, 110, 0.7); addTone(v, 659, 659, 110, 0.7, 90); addTone(v, 784, 784, 120, 0.7, 180); addTone(v, 1047, 1047, 330, 0.8, 270); break;
+        case SFX_WARN: addTone(v, 520, 480, 120, 0.8); addTone(v, 520, 480, 140, 0.8, 140); break;
+    }
+    g_snd.swap(v); g_sndPos = 0;
+}
+static void audioInit() { sceAudioOutInit(); int h = sceAudioOutOpen(ORBIS_USER_SERVICE_USER_ID_SYSTEM, ORBIS_AUDIO_OUT_PORT_TYPE_MAIN, 0, 256, 48000, ORBIS_AUDIO_OUT_PARAM_FORMAT_S16_STEREO); g_au = h >= 0 ? h : -1; }
+static void audioPump(int grains) {   // blocks ~5.3 ms per grain, so it also paces the UI loop
+    int16_t buf[512];
+    for (int g = 0; g < grains; g++) {
+        for (int i = 0; i < 256; i++) { int16_t sm = g_sndPos < g_snd.size() ? g_snd[g_sndPos++] : 0; buf[2 * i] = sm; buf[2 * i + 1] = sm; }
+        sceAudioOutOutput(g_au, buf);
+    }
+    if (g_sndPos >= g_snd.size() && !g_snd.empty()) { g_snd.clear(); g_sndPos = 0; }
+}
 
 // ---------- input ----------
 static int g_pad = -1; static uint32_t g_prevBtn = 0; static int g_holdFrames = 0;
@@ -345,13 +497,15 @@ static uint32_t poll() {
     if (g_pad < 0 || scePadReadState(g_pad, &d) != 0) return 0;
     uint32_t cur = d.buttons, pressed = cur & ~g_prevBtn; const uint32_t dpad = ORBIS_PAD_BUTTON_UP | ORBIS_PAD_BUTTON_DOWN | ORBIS_PAD_BUTTON_LEFT | ORBIS_PAD_BUTTON_RIGHT;
     if (cur & dpad) { g_holdFrames++; if (g_holdFrames > 22 && (g_holdFrames % 4) == 0) pressed |= cur & dpad; } else g_holdFrames = 0;
+    if (pressed & dpad) sfx(SFX_TICK); if (pressed & ORBIS_PAD_BUTTON_CROSS) sfx(SFX_OK); if (pressed & ORBIS_PAD_BUTTON_CIRCLE) sfx(SFX_BACK);
     g_prevBtn = cur; return pressed;
 }
-static void pace() { sceKernelUsleep(16000); }
+static void pace() { if (g_au >= 0) audioPump(3); else sceKernelUsleep(16000); }
 
 // ---------- modal helpers ----------
 static void showDialog(const std::string &title, const std::vector<std::string> &lines, Color c, bool confirm, bool &answer) {
     Screen back = g_screen; g_prevScreen = back; g_screen = S_DIALOG; g_dlgTitle = title; g_dlgLines = lines; g_dlgColor = c; g_dlgConfirm = confirm; answer = false;
+    sfx(c.r == DANGER.r && c.g == DANGER.g ? SFX_ERR : c.r == OK.r && c.g == OK.g ? SFX_DONE : c.r == WARN.r && c.g == WARN.g ? SFX_WARN : SFX_OK);
     present(); present();
     for (;;) {
         uint32_t b = poll();
@@ -410,6 +564,21 @@ static bool loadMods() {
 
 static void refresh() { busy(L("Loading", "جاري التحميل"), L("Contacting server...", "الاتصال بالسيرفر...")); bool ok = loadMods(); g_screen = S_LIST; g_dirty = true; if (!ok) message(L("Server unreachable", "ما قدرت أتصل بالسيرفر"), {L("Could not load the library.", "تعذّر تحميل المكتبة."), L("Check your internet connection and try again.", "تأكد من اتصال الإنترنت وجرّب مرة ثانية.")}, DANGER); }
 
+// ---------- AI YoungBoy: asks the Ghost server (which holds the Gemini key) why an install failed ----------
+static std::string tailLog() { std::string t; gl::read_file(std::string(DATA_DIR) + "/ghost.log", t); if (t.size() > 1500) t.erase(0, t.size() - 1500); return t; }
+static void askAi(const Mod &m, const std::string &err) {
+    g_dlgAi = true; bool yes = confirmDlg(L("AI YoungBoy", "الذكاء الاصطناعي YoungBoy"), {L("Want help figuring out why it failed?", "تبي أساعدك تعرف ليش ما انثبّت؟"), L("Only the error and the app log are sent to your Ghost server.", "يتم إرسال الخطأ وسجل التطبيق فقط إلى سيرفر قوست.")}, GOLD); g_dlgAi = false;
+    if (!yes) return;
+    busy(L("AI YoungBoy", "YoungBoy"), L("Thinking...", "يفكّر..."));
+    std::string body = "{\"mod\":\"" + gl::json_escape(m.name) + "\",\"version\":\"" + gl::json_escape(m.version) + "\",\"type\":\"" + gl::json_escape(m.type) + "\",\"error\":\"" + gl::json_escape(err) + "\",\"log\":\"" + gl::json_escape(tailLog()) +
+                       "\",\"region\":\"" + g_set.game.region + "\",\"cusa\":\"" + gl::json_escape(g_set.game.cusa) + "\",\"gameVersion\":\"" + gl::json_escape(g_set.game.gameVersion) + "\",\"lang\":\"" + g_set.lang + "\"}";
+    std::string resp; int st = net::post(server() + "/ai/help", body, resp, 64 * 1024); gl::J j; bool ok = st == 200 && gl::json_parse(resp, j) && !j["reply"].str().empty();
+    g_screen = S_DETAIL;
+    std::string reply = ok ? j["reply"].str() : st == 503 ? std::string(L("AI help is not set up on this server yet.", "مساعد الذكاء الاصطناعي غير مفعّل على السيرفر بعد.")) : st == 429 ? std::string(L("AI help is busy. Try again in a minute.", "المساعد مشغول. جرّب بعد دقيقة.")) : std::string(L("AI help could not answer right now.", "المساعد ما قدر يرد الحين."));
+    std::vector<std::string> lines; size_t a = 0; while (a <= reply.size()) { size_t e = reply.find('\n', a); if (e == std::string::npos) e = reply.size(); lines.push_back(reply.substr(a, e - a)); a = e + 1; }
+    g_dlgAi = true; message(L("AI YoungBoy says", "YoungBoy يقول"), lines, ok ? GOLD : WARN); g_dlgAi = false;
+}
+
 // ---------- install ----------
 static void doInstall(bool force) {
     Mod m = g_cur; gl::Compat c = compatOf(m);
@@ -432,13 +601,13 @@ static void doInstall(bool force) {
             struct stat s; uint64_t resume = (attempt == 0 && stat(part.c_str(), &s) == 0) ? (uint64_t)s.st_size : 0;
             int st = net::download(server() + "/files/" + std::to_string(m.versionId), part, resume, [&](uint64_t d, uint64_t t) { busy(L("Downloading", "جاري التحميل"), m.name, d, t ? t : (uint64_t)m.size); return true; });
             if (st == 416 || (st == 200 && resume)) { remove(part.c_str()); continue; }
-            if (st != 200 && st != 206) { message(L("Download failed", "فشل التحميل"), {st < 0 ? L("Connection lost. Press X on the mod again to resume.", "انقطع الاتصال. اضغط X على المود مرة ثانية للمتابعة.") : std::string(L("Server answered ", "رد السيرفر ")) + std::to_string(st)}, DANGER); g_screen = S_DETAIL; return; }
+            if (st != 200 && st != 206) { message(L("Download failed", "فشل التحميل"), {st < 0 ? L("Connection lost. Press X on the mod again to resume.", "انقطع الاتصال. اضغط X على المود مرة ثانية للمتابعة.") : std::string(L("Server answered ", "رد السيرفر ")) + std::to_string(st)}, DANGER); g_screen = S_DETAIL; askAi(m, st < 0 ? std::string("connection lost during download") : "server answered " + std::to_string(st)); return; }
             break;
         }
         // 2. integrity
         busy(L("Verifying", "جاري التحقق"), "SHA-256...", 0, 1);
         if (!gl::sha256_file(part, sha, [&](uint64_t d, uint64_t t) { busy(L("Verifying", "جاري التحقق"), "SHA-256...", d, t); }) || sha != m.sha) {
-            remove(part.c_str()); message(L("File is damaged", "الملف تالف"), {L("The downloaded file does not match the published SHA-256.", "الملف المحمّل ما يطابق SHA-256 المنشور."), L("It was deleted. Try again, or report the mod.", "انحذف. جرّب مرة ثانية أو بلّغ عن المود.")}, DANGER); g_screen = S_DETAIL; return;
+            remove(part.c_str()); message(L("File is damaged", "الملف تالف"), {L("The downloaded file does not match the published SHA-256.", "الملف المحمّل ما يطابق SHA-256 المنشور."), L("It was deleted. Try again, or report the mod.", "انحذف. جرّب مرة ثانية أو بلّغ عن المود.")}, DANGER); g_screen = S_DETAIL; askAi(m, "downloaded file does not match the published SHA-256"); return;
         }
         rename(part.c_str(), zip.c_str());
     }
@@ -456,7 +625,7 @@ static void doInstall(bool force) {
     g_screen = S_DETAIL;
     std::string logTxt; for (auto &l : r.log) logTxt += l + "; ";
     logLine((r.ok ? "INSTALL OK mod=" : "INSTALL FAIL mod=") + std::to_string(m.id) + " " + logTxt);
-    if (!r.ok) { message(L("Install failed - nothing was changed", "فشل التثبيت - ما تغيّر شي"), {r.error, L("All files were restored to how they were.", "كل الملفات رجعت زي ما كانت.")}, DANGER); return; }
+    if (!r.ok) { message(L("Install failed - nothing was changed", "فشل التثبيت - ما تغيّر شي"), {r.error, L("All files were restored to how they were.", "كل الملفات رجعت زي ما كانت.")}, DANGER); askAi(m, r.error); return; }
     std::vector<std::string> files; for (auto &s : plan.steps) files.push_back(s.target);
     gl::registry_record(registryPath(), std::to_string(m.id), m.version, files, plan.dlcName);
     g_installed = gl::registry_ids(registryPath());
@@ -512,9 +681,27 @@ static void inputSetup(uint32_t b) {
     if ((b & ORBIS_PAD_BUTTON_CIRCLE) && g.done) { g_screen = S_LIST; }
 }
 
+static void sbActivate(const SbItem &e) {
+    if (e.kind == 0) { g_catIdx = e.idx; g_sel = g_top = 0; g_focus = 0; refresh(); }
+    else if (e.kind == 1) { g_typeIdx = (g_typeIdx + 1) % 5; g_sel = g_top = 0; refresh(); }
+    else if (e.kind == 2) { g_sortIdx = (g_sortIdx + 1) % 5; g_sel = g_top = 0; refresh(); }
+    else if (e.kind == 3) g_screen = S_SETUP;
+    else setLang(g_mir ? "en" : "ar");
+}
+
 static void inputList(uint32_t b) {
     int n = (int)g_mods.size();
     if (b & ORBIS_PAD_BUTTON_R3) setLang(g_mir ? "en" : "ar");
+    if (g_focus == 1) {
+        std::vector<SbItem> it = sbItems(); int m = (int)it.size();
+        if (b & ORBIS_PAD_BUTTON_DOWN) g_sbSel = (g_sbSel + 1) % m;
+        if (b & ORBIS_PAD_BUTTON_UP) g_sbSel = (g_sbSel + m - 1) % m;
+        if (b & (ORBIS_PAD_BUTTON_LEFT | ORBIS_PAD_BUTTON_CIRCLE)) g_focus = 0;
+        if ((b & ORBIS_PAD_BUTTON_CROSS) && g_sbSel < m) sbActivate(it[g_sbSel]);
+        if (b & ORBIS_PAD_BUTTON_OPTIONS) g_screen = S_SETUP;
+        return;
+    }
+    if (b & ORBIS_PAD_BUTTON_RIGHT) { g_focus = 1; g_sbSel = g_catIdx; }   // the menu is on the right of the screen
     if ((b & ORBIS_PAD_BUTTON_DOWN) && g_sel + 1 < n) g_sel++;
     if ((b & ORBIS_PAD_BUTTON_UP) && g_sel > 0) g_sel--;
     if (g_sel < g_top) g_top = g_sel; if (g_sel >= g_top + 9) g_top = g_sel - 8;
@@ -566,12 +753,13 @@ static void downloadUpdate() {
     g_updMsg = std::string(L("Downloaded and verified: ", "تم التحميل والتحقق: ")) + file + L("   Install this package with your PS4 package installer, then start Ghost Library again.", "   ثبّت هذا الملف بمثبّت الحزم في جهازك، وبعدها شغّل قوست لايبرري من جديد.");
 }
 
-// Blocks until the running version is up to date (i.e. forever, until the user installs the new package and restarts) or the update disappears.
+// Offers the update: X downloads and verifies it, Circle ignores it (asked again at the next launch).
 static void forcedUpdate(const gl::UpdateInfo &u) {
-    g_upd = u; g_updMsg.clear(); g_busyDone = g_busyTotal = 0; g_screen = S_UPDATE; logLine("UPDATE REQUIRED " + u.version);
+    g_upd = u; g_updMsg.clear(); g_busyDone = g_busyTotal = 0; g_screen = S_UPDATE; logLine("UPDATE OFFERED " + u.version);
     int dirty = 2;
     for (;;) {
         uint32_t b = poll();
+        if (b & ORBIS_PAD_BUTTON_CIRCLE) { logLine("UPDATE IGNORED " + g_upd.version); g_screen = S_LIST; g_dirty = true; return; }   // the user may skip it; the offer comes back next launch
         if (b & ORBIS_PAD_BUTTON_CROSS) { downloadUpdate(); dirty = 2; }
         if (b & ORBIS_PAD_BUTTON_TRIANGLE) {
             cycleUpdateSource(1); gl::settings_save(settingsPath(), g_set);
@@ -591,7 +779,7 @@ int main() {
     if (!scene->Init(0xC000000, 2)) for (;;) {}
     if (!scene->InitFont(&fS.lat, FONT_LAT, 26) || !scene->InitFont(&fM.lat, FONT_LAT, 32) || !scene->InitFont(&fL.lat, FONT_LAT_B, 52)) for (;;) {}
     if (!scene->InitFont(&fS.ara, FONT_ARA, 26) || !scene->InitFont(&fM.ara, FONT_ARA, 32) || !scene->InitFont(&fL.ara, FONT_ARA_B, 52)) { fS.ara = fM.ara = fL.ara = nullptr; }   // no Arabic font file => Arabic letters simply do not draw; English still works
-    initGamma();
+    initGamma(); buildBg(); loadLogo(); audioInit();
     padInit();
     mkdir(DATA_DIR, 0777);
     if (!gl::settings_load(settingsPath(), g_set)) { g_set.server = GHOST_DEFAULT_SERVER; gl::settings_save(settingsPath(), g_set); }

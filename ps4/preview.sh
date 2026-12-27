@@ -1,5 +1,7 @@
 #!/bin/bash
-# Renders the PS4 text engine to a PPM/PNG on this machine (no console needed). Usage: ps4/preview.sh [out.ppm]
+# Renders the real PS4 screens (list, menu, detail, setup, busy, AI dialog; English and Arabic) to PPM files in /tmp/ghost_preview on this machine.
 set -e; cd "$(dirname "$0")"
-clang++ -std=c++17 -O1 -I/usr/include/freetype2 tests/render_preview.cpp ghost_library/ghost_library/core.cpp /tmp/ghost_core_tests/miniz.o -lfreetype -o /tmp/render_preview
-/tmp/render_preview fonts "${1:-/tmp/preview.ppm}"
+OUT=/tmp/ghost_preview; rm -rf $OUT; mkdir -p $OUT/assets; cp fonts/*.ttf img/logo.raw $OUT/assets/
+clang++ -std=gnu++17 -O1 -w -Itests/host -I/usr/include/freetype2 -DGHOST_APP_VERSION='"1.3.3"' tests/preview_ui.cpp ghost_library/ghost_library/core.cpp /tmp/ghost_core_tests/miniz.o -lfreetype -o $OUT/preview_ui -DMINIZ_NO_STDIO
+$OUT/preview_ui $OUT/assets
+ls $OUT

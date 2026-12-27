@@ -42,6 +42,10 @@ The console app is English or Arabic (R3 on the list, or Setup > Language; saved
 ## Hiding the server from users
 Publishers are never asked for a server address when the build has one baked in: `dotnet publish src/Ghost.Manager -p:Edition=Publisher -p:GhostServer=https://your.server` (the PS4 app already bakes it: `ps4/build-pkg.sh https://your.server`). Without `GhostServer` the Manager still shows the server box. Ghost Owner always shows it. Error messages no longer print the address.
 
+## AI YoungBoy on the PS4 (and sounds, menu)
+When a download, hash check or install fails, the PS4 app offers "AI YoungBoy": it sends the error, the mod name and the last lines of the app log to **your Ghost server** (`POST /ai/help`), which asks Gemini and returns a short explanation. The Gemini key lives only on the server: set `Ghost__GeminiKey` (and optionally `Ghost__GeminiModel`, `Ghost__AiRateLimit` = per IP per minute, default 6, `Ghost__AiDailyLimit` = per day for everyone, default 300). Without a key the app says the helper is not set up. The reply is shown as text only; the helper cannot change anything.
+The list screen has a menu on the right (Right on the D-pad opens it, Left/Circle returns): categories, type, sort, settings and language. Sounds are synthesised in code (move, select, back, success, warning, error). Layout checked with `ps4/preview.sh` (renders the real screens on your PC); sound, controller feel and hardware behaviour are not tested.
+
 ## Joining and approval (default ON)
 No public accounts. Set `Ghost__AccessPassword` on the server and give that shared password to the people you want as publishers. In **Ghost Manager** they type it plus any display name; the server mints a private device credential (stored DPAPI-encrypted on their PC) and the request is **pending**; their app waits. You approve or decline in **Ghost Owner** (Accounts); approval makes the device a publisher and it signs in directly from then on. Declined/unknown devices are blocked. Open registration and self-service "become publisher" are refused while approval is on (`Ghost__RequireApproval=false` opens the server).
 **Ghost Owner is private: never publish `Ghost-Owner-Setup.exe`** (it is built in `dist\` only, has no update source, and is absent from `update.json`). Owner account: set `Ghost__AdminEmail` and register that email first; Ghost Owner signs in with that email and password. Accounts created before approval existed stay active.
@@ -57,8 +61,8 @@ Releasing (owner only, signing key never goes in the repo):
 ```powershell
 dotnet run --project release/Ghost.Release -- keygen $env:APPDATA\GhostRelease      # ONCE. Back up update-signing.pem! Losing it means existing installs can never be updated again.
 # bump <Version> in src/Ghost.Manager/Ghost.Manager.csproj and APP_VERSION in ps4/ghost_library/Makefile, build the three files into dist\, then:
-dotnet run --project release/Ghost.Release -- manifest dist 1.3.3 "What's new" $env:APPDATA\GhostRelease\update-signing.pem
-gh release create v1.3.3 dist/update.json dist/update.sig dist/Ghost-Manager-Setup.exe dist/Ghost-Library.pkg   # never the Owner installer
+dotnet run --project release/Ghost.Release -- manifest dist 1.3.4 "What's new" $env:APPDATA\GhostRelease\update-signing.pem
+gh release create v1.3.4 dist/update.json dist/update.sig dist/Ghost-Manager-Setup.exe dist/Ghost-Library.pkg   # never the Owner installer
 # optional mirror: copy those same 5 files into <server DataDir>/updates/
 ```
 The GitHub source only works for people who can read the repository's releases, i.e. the repo (or a separate releases repo) must be **public**.
@@ -109,3 +113,6 @@ Without an argument the app points at `http://127.0.0.1:5080`, which is useless 
 
 ## GitHub Actions
 `.github/workflows/build.yml` runs the tests and builds the server zip and both installers on `windows-latest`, and the PS4 PKG on `ubuntu-22.04` (set the repository variable `GHOST_SERVER` to your server URL). First run on 2026-12-27: both jobs (Windows tests + installers, PS4 native tests + PKG) passed.
+
+## AI help (PS4)
+When an install fails the console app can ask "AI YoungBoy". The console never holds a Gemini key: it calls `POST /ai/help` on your server, which uses `Ghost__GeminiKey` (optional; without it the endpoint answers 503). Limits: 6 requests/min per IP and `Ghost__AiDailyLimit` (default 300) per day. Not tested on a real console.

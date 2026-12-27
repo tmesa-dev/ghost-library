@@ -1,4 +1,4 @@
-﻿#include "net.h"
+#include "net.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -56,7 +56,7 @@ struct Req {
     }
 };
 
-static int open(Req &r, const std::string &url, uint64_t rangeFrom) {
+static int open(Req &r, const std::string &url, uint64_t rangeFrom, int method = ORBIS_METHOD_GET, const std::string *body = nullptr) {
     if (!g_ready) return -1;
     r.tpl = sceHttpCreateTemplate(g_httpCtx, HTTP_USER_AGENT, ORBIS_HTTP_VERSION_1_1, 1);
     if (r.tpl < 0) return -1;
@@ -66,14 +66,15 @@ static int open(Req &r, const std::string &url, uint64_t rangeFrom) {
     r.conn = sceHttpCreateConnectionWithURL(r.tpl, url.c_str(), 1);
     if (r.conn < 0) return -1;
     sceHttpSetConnectTimeOut(r.conn, 15 * 1000 * 1000);
-    r.req = sceHttpCreateRequestWithURL(r.conn, ORBIS_METHOD_GET, url.c_str(), 0);
+    r.req = sceHttpCreateRequestWithURL(r.conn, method, url.c_str(), body ? (uint64_t)body->size() : 0);
     if (r.req < 0) return -1;
     if (rangeFrom > 0) {
         char h[64];
         snprintf(h, sizeof h, "bytes=%llu-", (unsigned long long)rangeFrom);
         sceHttpAddRequestHeader(r.req, "Range", h, 0 /* overwrite */);
     }
-    if (sceHttpSendRequest(r.req, NULL, 0) < 0) return -1;
+    if (body) sceHttpAddRequestHeader(r.req, "Content-Type", "application/json", 0);
+    if (sceHttpSendRequest(r.req, body ? body->data() : NULL, body ? body->size() : 0) < 0) return -1;
     int32_t status = 0;
     if (sceHttpGetStatusCode(r.req, &status) < 0) return -1;
     return status;
@@ -91,6 +92,22 @@ int get(const std::string &url, std::string &body, uint64_t maxBytes) {
         if (n == 0) break;
         body.append(buf, (size_t)n);
         if (body.size() > maxBytes) return -1;  // refuse absurdly large API answers
+    }
+    return status;
+}
+
+int post(const std::string &url, const std::string &json, std::string &body, uint64_t maxBytes) {
+    Req r;
+    int status = open(r, url, 0, ORBIS_METHOD_POST, &json);
+    if (status < 0) return -1;
+    body.clear();
+    char buf[8 * 1024];
+    for (;;) {
+        int n = sceHttpReadData(r.req, buf, sizeof buf);
+        if (n < 0) return -1;
+        if (n == 0) break;
+        body.append(buf, (size_t)n);
+        if (body.size() > maxBytes) return -1;
     }
     return status;
 }

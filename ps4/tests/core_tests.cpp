@@ -197,7 +197,7 @@ static void test_text() {
     CHECK(bidi_visual(U(""), true).empty());
     CHECK(has_arabic(U("a\xD8\xB3")) && !has_arabic(U("abc")));
     Settings s; s.lang = "ar"; std::string d = tmpdir(); CHECK(settings_save(d + "/l.cfg", s)); Settings t; CHECK(settings_load(d + "/l.cfg", t) && t.lang == "ar");
-    write_file(d + "/m.cfg", "lang=fr\n"); Settings u; CHECK(settings_load(d + "/m.cfg", u) && u.lang == "en");
+    write_file(d + "/m.cfg", "lang=fr\n"); Settings u; CHECK(settings_load(d + "/m.cfg", u) && u.lang == "ar");
 }
 
 int main() {

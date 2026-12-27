@@ -13,6 +13,7 @@ S=$OO_PS4_TOOLCHAIN/samples/font
 mkdir -p sce_module assets/fonts sce_sys/about
 cp $S/sce_module/libc.prx $S/sce_module/libSceFios2.prx sce_module/
 cp $S/sce_sys/about/right.sprx sce_sys/about/
+cp "$(dirname "$SRC")"/img/logo.raw assets/fonts/   # same folder as the fonts: the PKG tool trips over a second asset subfolder
 cp "$(dirname "$SRC")"/fonts/*.ttf "$(dirname "$SRC")"/fonts/OFL.txt assets/fonts/
 make SERVER="$SERVER"
 cp IV0000-GHST00001_00-GHOSTLIBRARY0000.pkg "$(dirname "$SRC")/Ghost-Library.pkg"
