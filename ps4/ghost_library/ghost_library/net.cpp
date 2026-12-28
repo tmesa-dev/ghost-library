@@ -12,6 +12,8 @@
 #define HTTP_USER_AGENT "GhostLibrary/1.0 (PLAYSTATION 4)"
 #define NET_POOLSIZE (256 * 1024)   // the DNS resolver and sockets allocate from this pool; 4 KB was far too small
 
+// The OpenOrbis header declares this function without parameters; the real signature is (id, bytes).
+extern "C" int ghostSetHeaderMax(int id, uint64_t bytes) __asm__("sceHttpSetResponseHeaderMaxSize");
 namespace net {
 static int g_lastErr = 0;
 int last_error() { return g_lastErr; }
@@ -66,6 +68,7 @@ static int open(Req &r, const std::string &url, uint64_t rangeFrom, int method =
 #ifdef GHOST_INSECURE_TLS
     sceHttpsSetSslCallback(r.tpl, skipSsl, NULL);
 #endif
+    ghostSetHeaderMax(r.tpl, 256 * 1024);   // GitHub redirects to a ~1 KB signed URL: the default header limit gives error 0x80431073 (TOO_LARGE_RESPONSE_HEADER)
     r.conn = sceHttpCreateConnectionWithURL(r.tpl, url.c_str(), 1);
     if (r.conn < 0) { g_lastErr = r.conn; return -1; }
     sceHttpSetResolveTimeOut(r.conn, 8 * 1000 * 1000);   // DNS can be slow on the first try
@@ -73,6 +76,7 @@ static int open(Req &r, const std::string &url, uint64_t rangeFrom, int method =
     sceHttpSetConnectTimeOut(r.conn, 6 * 1000 * 1000);   // short: an unreachable server must not freeze the screen for long
     r.req = sceHttpCreateRequestWithURL(r.conn, method, url.c_str(), body ? (uint64_t)body->size() : 0);
     if (r.req < 0) { g_lastErr = r.req; return -1; }
+    ghostSetHeaderMax(r.req, 256 * 1024);
     if (rangeFrom > 0) {
         char h[64];
         snprintf(h, sizeof h, "bytes=%llu-", (unsigned long long)rangeFrom);
